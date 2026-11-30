@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Two accounts at once: "Link other account" in the window links a second account that is played at the same time. Both then see the cooldowns and mats of every character of the other account, updated live while both are online (same realm and faction). Linking is done once and works for all characters; "Unlink" removes it on both sides.
+
 ## 1.0.5
 
 - Settings window: "More from Bencepo" button in the footer links to all Bencepo addons (BencepoUI 6).

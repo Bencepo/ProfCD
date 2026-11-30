@@ -11,16 +11,19 @@
 - **Forever cooldowns.** Every transmute on its own cooldown (Arcanite, Truesilver, Gold, the elemental ones), plus Mooncloth and the Salt Shaker.
 - **Recipes from the game.** Reagents are read from the profession window, so recipe changes show up on their own.
 - **Alts included.** Other characters show as of their last login.
+- **Two accounts at once.** Playing a second account at the same time? Link them once and each sees the cooldowns and mats of the other account's characters.
 - **Macro instead of a button.** Turn the minimap button off and ProfCD creates a macro: one click opens the window, the next closes it.
 
 ## How to use
 
 - Hover or click the minimap button, or type `/pcd`.
+- Second account: target a character of it, click "Link other account" in the window and accept the question on the other account. Done once, it works for every character of both accounts.
 - The x on a character's line removes it (deleted or renamed characters). `/pcd minimap` toggles the button.
 
 ## Good to know
 
 - Log in once with each crafter so ProfCD knows its cooldowns.
+- Linked accounts exchange data while both are online, on the same realm and faction. Characters of the other account show as of the last time both were played together.
 - Cooldown durations come from the game, so changes in Forever are picked up without an update.
 
 ## Feedback and bug reports

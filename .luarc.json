@@ -9,6 +9,11 @@
     ".github"
   ],
   "diagnostics.globals": [
+    "ACCEPT",
+    "CANCEL",
+    "ChatFrame_AddMessageEventFilter",
+    "DECLINE",
+    "ERR_CHAT_PLAYER_NOT_FOUND_S",
     "GetNumTradeSkills",
     "GetTradeSkillNumReagents",
     "GetTradeSkillReagentInfo",

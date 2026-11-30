@@ -16,6 +16,7 @@ ProfCD: profession cooldown tracker for WoW Forever (Lua 5.1, modern C_Spell/C_I
 ## Rules
 
 - Data: `ProfCDDB.chars["Name-Realm"]` = { name, realm, class, cds = { key = readyAt (epoch, 0 = ready) }, known = { recipeId = true }, mats = { itemID = { bags, bags+bank } }, seen }. Alts are shown as of `seen`.
+- Account link (multiboxing): `db.peers` = { name = true } holds the characters of the linked account on this server; their records sit in `db.chars` with `linked = true` and are never sent back. Hidden addon whispers (prefix "ProfCD"): `H` hello at login, `L` link request (popup on the other side), `A` accepted, `U` unlinked, `D<seq>,<i>,<n>:` chunked character record (`encodeChar`, fields joined by `^`). Whispers to offline peers produce "No player named ..." system lines; `filterNotFound` hides them. Own characters always win over received data; received records only replace older ones (`seen`). Two simulated clients with mocked API: `lua5.1 tests/sim.lua ProfCD.lua` (not packaged); the in-game test needs two accounts.
 - Reagents: hardcoded Classic defaults, replaced by `db.reagents[spellID]` read from the open profession window (`learnReagents`, Classic trade skill API).
 - Salt Shaker: item cooldown is only read while the shaker is in the bags; in the bank the stored value is kept.
 - Macro: account macro "ProfCD" (`/pcd`) is created when the minimap button is turned off (always) and at login when it is hidden (only once, `db.macroMade`), so a deleted macro is not forced back. Not in combat: deferred to `PLAYER_REGEN_ENABLED`.

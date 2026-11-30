@@ -1,0 +1,179 @@
+-- Two simulated WoW clients running ProfCD, connected by a fake whisper channel.
+local SRC = arg[1]
+local clock, now = 0, 1700000000
+local timers = {}
+local online = {}  -- [name] = client
+local systemLines = {} -- [client name] = { visible lines }
+
+local tseq = 0
+local function after(d, fn) tseq = tseq + 1; timers[#timers + 1] = { at = clock + d, fn = fn, n = tseq } end
+local function advance(sec)
+	local target = clock + sec
+	while true do
+		table.sort(timers, function(a, b) if a.at ~= b.at then return a.at < b.at end return a.n < b.n end)
+		local t = timers[1]
+		if not t or t.at > target then break end
+		table.remove(timers, 1)
+		clock = t.at
+		t.fn()
+	end
+	clock = target
+end
+
+local function anyObj()
+	local o = {}
+	return setmetatable(o, { __index = function(_, k)
+		if not k:match("^%u") then return nil end
+		return function(self, ...)
+			if k == "SetScript" then rawset(self, "_script_" .. select(1, ...), select(2, ...)) end
+			if k == "CreateFontString" or k == "CreateTexture" then return anyObj() end
+			if k == "IsShown" then return false end
+			return nil
+		end
+	end })
+end
+
+local function newClient(name, guid, spells)
+	local c = { name = name, popups = {}, chat = {} }
+	local env = {}
+	local filters = {}
+	local frames = {}
+	c.env = env
+	setmetatable(env, { __index = _G })
+	env._G = env
+	env.format, env.date, env.time = string.format, os.date, function() return now + math.floor(clock) end
+	env.GetTime = function() return 1000 + clock end
+	env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+	env.strtrim = function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
+	env.print = function(...) c.chat[#c.chat + 1] = table.concat({ ... }, " ") end
+	env.C_Timer = {
+		After = after,
+		NewTicker = function(d, fn)
+			local tk = { cancelled = false }
+			local function loop() if not tk.cancelled then fn(); after(d, loop) end end
+			after(d, loop)
+			function tk:Cancel() self.cancelled = true end
+			return tk
+		end,
+	}
+	env.CreateFrame = function()
+		local f = anyObj()
+		frames[#frames + 1] = f
+		return f
+	end
+	env.StaticPopupDialogs = {}
+	env.SlashCmdList = {}
+	env.StaticPopup_Show = function(which, a1, a2, data) c.popups[#c.popups + 1] = { which = which, data = data } end
+	env.UnitName = function() return name end
+	env.UnitClass = function() return "Mage", "MAGE" end
+	env.UnitGUID = function() return guid end
+	env.GetRealmName = function() return "Forever" end
+	env.ERR_CHAT_PLAYER_NOT_FOUND_S = "No player named '%s' is currently playing."
+	env.ChatFrame_AddMessageEventFilter = function(_, fn) filters[#filters + 1] = fn end
+	env.IsPlayerSpell = function(id) return spells[id] ~= nil end
+	env.C_Spell = { GetSpellCooldown = function(id)
+		local readyAt = spells[id]
+		if not readyAt or readyAt <= env.GetTime() then return { startTime = 0, duration = 0 } end
+		return { startTime = readyAt - 3600, duration = 3600 }
+	end }
+	env.C_Item = { GetItemCount = function(id) return id == 15846 and 0 or 2 end }
+	env.C_Container = { GetItemCooldown = function() return 0, 0 end }
+	env.Enum = { SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3 } }
+	env.C_ChatInfo = {
+		RegisterAddonMessagePrefix = function() end,
+		SendAddonMessage = function(prefix, msg, chan, to)
+			assert(#msg <= 255, "message too long: " .. #msg)
+			local target = online[to]
+			after(0.05, function()
+				if target then
+					target.fire("CHAT_MSG_ADDON", prefix, msg, chan, name .. "-Forever")
+				else
+					local line = env.ERR_CHAT_PLAYER_NOT_FOUND_S:format(to)
+					local hidden = false
+					for _, fn in ipairs(filters) do if fn(nil, "CHAT_MSG_SYSTEM", line) then hidden = true end end
+					if not hidden then c.chat[#c.chat + 1] = "SYSTEM: " .. line end
+				end
+			end)
+			return 0
+		end,
+	}
+	env.InCombatLockdown = function() return false end
+	env.LibStub = function() return nil end
+	env.GetMacroIndexByName = function() return 1 end
+	local chunk = assert(loadfile(SRC))
+	setfenv(chunk, env)
+	chunk("ProfCD")
+	local evFrame = frames[#frames] -- the events frame is created last
+	c.fire = function(ev, ...) evFrame._script_OnEvent(evFrame, ev, ...) end
+	c.login = function(db)
+		env.ProfCDDB = db
+		online[name] = c
+		c.fire("ADDON_LOADED", "ProfCD")
+		c.fire("PLAYER_LOGIN")
+		c.fire("PLAYER_ENTERING_WORLD")
+	end
+	c.logout = function()
+		c.fire("PLAYER_LOGOUT")
+		online[name] = nil
+	end
+	return c
+end
+
+local function count(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
+local function check(cond, msg) if not cond then error("FAIL: " .. msg, 2) end print("ok  " .. msg) end
+
+-- Account A: Alchy (transmute on cooldown) and an alt Tailor (Mooncloth), Account B: Bob, Bobalt
+local dbA, dbB = {}, {}
+local alchy = newClient("Alchy", "Player-5000-0000AAAA", { [17187] = 1000 + 3000, [11480] = 1000 + 100 })
+local tailor = newClient("Tailor", "Player-5000-0000AAAB", { [18560] = 1000 + 50000 })
+local bob = newClient("Bob", "Player-5000-0000BBBB", { [11479] = 1000 + 1800 })
+local bobalt = newClient("Bobalt", "Player-5000-0000BBBC", { [17187] = 0 })
+
+-- A plays Tailor once, then Alchy. B plays Bobalt once, then Bob.
+tailor.login(dbA); advance(10); tailor.logout()
+bobalt.login(dbB); advance(10); bobalt.logout()
+alchy.login(dbA); bob.login(dbB); advance(10)
+check(count(dbA.chars) == 2 and count(dbB.chars) == 2, "each account knows its own two characters")
+check(#alchy.chat == 0 or not alchy.chat[1]:find("SYSTEM"), "no hello whispers before linking")
+
+-- Alchy links Bob
+local ask = alchy.env.StaticPopupDialogs.PROFCD_LINK_ASK
+ask.OnAccept({ editBox = { GetText = function() return "Bob" end }, GetName = function() return "x" end })
+advance(1)
+check(bob.popups[1] and bob.popups[1].which == "PROFCD_LINK" and bob.popups[1].data == "Alchy", "Bob gets the link question")
+bob.env.StaticPopupDialogs.PROFCD_LINK.OnAccept(nil, "Alchy")
+advance(30)
+check(count(dbA.chars) == 4, "account A now shows 4 characters (got " .. count(dbA.chars) .. ")")
+check(count(dbB.chars) == 4, "account B now shows 4 characters (got " .. count(dbB.chars) .. ")")
+check(dbA.peers.Bob and dbA.peers.Bobalt and not dbA.peers.Alchy, "A peers: Bob, Bobalt")
+check(dbB.peers.Alchy and dbB.peers.Tailor and not dbB.peers.Bob, "B peers: Alchy, Tailor")
+check(dbB.chars["Player-5000-0000AAAA"].cds.tm17187 > 0, "B sees Alchy's Arcanite cooldown")
+check(dbB.chars["Player-5000-0000AAAB"].cds.mooncloth > 0, "B sees Tailor's Mooncloth cooldown")
+check(dbA.chars["Player-5000-0000BBBB"].cds.tm11479 > 0, "A sees Bob's Gold transmute cooldown")
+check(dbA.chars["Player-5000-0000BBBB"].mats[3575][2] == 2, "mats come along")
+check(dbA.chars["Player-5000-0000AAAA"].linked == nil, "own character stays unlinked")
+
+-- live update: Bob's Gold cooldown ends while both play
+local before = dbA.chars["Player-5000-0000BBBB"].cds.tm11479
+advance(1900)
+bob.fire("SPELL_UPDATE_COOLDOWN"); advance(10)
+check(dbA.chars["Player-5000-0000BBBB"].cds.tm11479 == 0 and before > 0, "A sees Bob's cooldown go ready live")
+
+-- Next session: A logs in on Tailor, B on Bobalt. Hidden whispers to offline names stay hidden.
+alchy.logout(); bob.logout(); advance(5)
+tailor = newClient("Tailor", "Player-5000-0000AAAB", { [18560] = 1000 + 50000 })
+tailor.login(dbA); advance(10)
+local visible = 0
+for _, l in ipairs(tailor.chat) do if l:find("SYSTEM") then visible = visible + 1 end end
+check(visible == 0, "'not playing' errors are hidden (" .. visible .. " visible)")
+bobalt = newClient("Bobalt", "Player-5000-0000BBBC", { [17187] = 0 })
+bobalt.login(dbB); advance(30)
+check(dbA.chars["Player-5000-0000BBBC"].seen > dbA.chars["Player-5000-0000BBBB"].seen, "Bobalt data refreshed on A after B logs in later")
+check(tailor.env.ProfCDDB == dbA, "")
+
+-- unlink from B
+bobalt.env.StaticPopupDialogs.PROFCD_UNLINK.OnAccept()
+advance(10)
+check(count(dbA.chars) == 2 and count(dbB.chars) == 2, "unlink removes the other account on both sides")
+check(next(dbA.peers) == nil and next(dbB.peers) == nil, "no peers left")
+print("all passed")

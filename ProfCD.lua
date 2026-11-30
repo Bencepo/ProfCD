@@ -6,14 +6,15 @@
 --     your characters
 --   * click it: a window with the same timers and, per craft, whether the character
 --     has the mats (in bags, in the bank, or what is missing)
--- Other characters are shown as of their last login. Reagents are read from the
+-- Other characters are shown as of their last login. A second account played at the
+-- same time can be linked: the two clients exchange their characters by addon whisper. Reagents are read from the
 -- profession window whenever you open it, so recipe changes in Forever are picked up
 -- on their own; until then the Classic recipes below are used.
 
 local ADDON = ...
 local pairs, ipairs, next, type, tonumber = pairs, ipairs, next, type, tonumber
 local floor, max, min, huge = math.floor, math.max, math.min, math.huge
-local tconcat, tsort = table.concat, table.sort
+local tconcat, tsort, tremove = table.concat, table.sort, table.remove
 local format, date, time, GetTime, wipe = format, date, time, GetTime, wipe
 local issecret = issecretvalue or function() return false end
 local BUG_URL = "https://github.com/Bencepo/ProfCD/issues/new/choose"
@@ -65,14 +66,17 @@ local ITEM_NAMES = {
 }
 
 local SPELL_RECIPE = {} -- [spellID] = recipe
+local VALID_KEY, VALID_RECIPE = {}, {} -- for data received from the linked account
 for _, cd in ipairs(TRACKED) do
+	VALID_KEY[cd.key] = true
 	for _, r in ipairs(cd.recipes) do
+		VALID_RECIPE[r.id] = true
 		if type(r.id) == "number" then SPELL_RECIPE[r.id] = r end
 	end
 end
 
 local db, me, myRealm, myServer, win, scrollFrame, scrollChild, LDBIcon
-local readyTicker
+local readyTicker, queuePush, linkStatus, unlinkButton
 
 ---------------------------------------------------------------- helpers
 -- Older API functions, used only where the C_ namespaces are missing.
@@ -320,6 +324,7 @@ local function scan()
 	me.seen = now
 	announceList(justReady)
 	drawWindow()
+	queuePush()
 end
 
 -- Reagents as the open profession window lists them (Classic trade skill API).
@@ -363,6 +368,303 @@ local function queueScan(delay)
 	if scanQueued then return end
 	scanQueued = true
 	C_Timer.After(delay or 1, runQueuedScan)
+end
+
+---------------------------------------------------------------- account link
+-- Two accounts played at the same time (multiboxing) can share their characters:
+-- the two game clients whisper each other hidden addon messages. Linking is done
+-- once, from any character of each account; after the first exchange every character
+-- of the other account is known (db.peers) and the link works from all of them.
+-- Characters of the other account are kept in db.chars with linked = true.
+local PREFIX, PROTO, CHUNK = "ProfCD", "1", 230
+local peerOnline = {}  -- [name] = true once that character answered this session
+local pendingLink = {} -- [lower name] = true: this client asked it to link
+local whispered = {}   -- [lower name] = GetTime() of the last hidden whisper
+local outQueue, tokens, sendTicker = {}, 8, nil
+local inbox, msgSeq = {}, 0
+local lastSig
+
+local function shortName(n) return n and n:match("^[^-]+") end
+local function sameServer(c) return (c.server and myServer) and c.server == myServer or (not c.server and c.realm == myRealm) end
+local function isPeer(name) return name and db.peers[name] and name ~= me.name end
+
+local function pumpSend()
+	tokens = min(8, tokens + 0.25) -- the client allows a burst, then about one message per second
+	while tokens >= 1 and outQueue[1] do
+		local m = outQueue[1]
+		if not m.loud then whispered[m.to:lower()] = GetTime() end
+		local res = C_ChatInfo.SendAddonMessage(PREFIX, m.msg, "WHISPER", m.to)
+		local throttled = Enum and Enum.SendAddonMessageResult and res == Enum.SendAddonMessageResult.AddonMessageThrottle
+		if throttled then tokens = 0; return end
+		tremove(outQueue, 1)
+		tokens = tokens - 1
+	end
+	if not outQueue[1] and sendTicker then
+		sendTicker:Cancel()
+		sendTicker = nil
+	end
+end
+
+local function send(to, msg, loud)
+	outQueue[#outQueue + 1] = { to = to, msg = msg, loud = loud }
+	if not sendTicker then
+		sendTicker = C_Timer.NewTicker(0.25, pumpSend)
+		pumpSend()
+	end
+end
+
+local function encodeChar(c, noSeen)
+	local cds, known, mats = {}, {}, {}
+	for k, v in pairs(c.cds) do cds[#cds + 1] = k .. "=" .. v end
+	for k in pairs(c.known) do known[#known + 1] = tostring(k) end
+	for id, m in pairs(c.mats) do mats[#mats + 1] = id .. ":" .. m[1] .. ":" .. m[2] end
+	tsort(cds); tsort(known); tsort(mats)
+	return tconcat({ PROTO, c.guid or "", c.name, c.realm or "", c.class or "", c.server or "",
+		noSeen and 0 or (c.seen or 0), tconcat(cds, ","), tconcat(known, ","), tconcat(mats, ",") }, "^")
+end
+
+local function split(s, sep)
+	local t, i = {}, 1
+	while true do
+		local j = s:find(sep, i, true)
+		if not j then t[#t + 1] = s:sub(i); return t end
+		t[#t + 1] = s:sub(i, j - 1)
+		i = j + 1
+	end
+end
+
+local function decodeChar(s)
+	local f = split(s, "^")
+	if f[1] ~= PROTO or #f ~= 10 or f[3] == "" then return nil end
+	local seen = tonumber(f[7])
+	if not seen then return nil end
+	local c = { guid = f[2] ~= "" and f[2] or nil, name = f[3], realm = f[4], class = f[5],
+		server = f[6] ~= "" and f[6] or nil, seen = seen, cds = {}, known = {}, mats = {}, linked = true }
+	for k, v in f[8]:gmatch("([^,=]+)=(%d+)") do
+		if VALID_KEY[k] then c.cds[k] = tonumber(v) end
+	end
+	for k in f[9]:gmatch("[^,]+") do
+		local id = tonumber(k) or k
+		if VALID_RECIPE[id] then c.known[id] = true end
+	end
+	for id, b, t in f[10]:gmatch("(%d+):(%d+):(%d+)") do
+		c.mats[tonumber(id)] = { tonumber(b), tonumber(t) }
+	end
+	return c
+end
+
+local function mergeChar(c)
+	local key = c.guid or (c.name .. "-" .. c.realm)
+	local cur = db.chars[key]
+	if cur == me or (cur and not cur.linked) then return end -- characters of this account keep their own data
+	if cur and (cur.seen or 0) > c.seen then return end
+	db.chars[key] = c
+	if sameServer(c) and c.name ~= me.name then db.peers[c.name] = true end
+end
+
+local function sendChar(to, c)
+	local data = encodeChar(c)
+	msgSeq = msgSeq + 1
+	local n = math.ceil(#data / CHUNK)
+	for i = 1, n do
+		send(to, "D" .. msgSeq .. "," .. i .. "," .. n .. ":" .. data:sub((i - 1) * CHUNK + 1, i * CHUNK))
+	end
+end
+
+-- Every character of this account goes over, also the ones without cooldowns: the
+-- other side needs their names to reach this account when they are played.
+local function sendAll(to)
+	for _, c in pairs(db.chars) do
+		if not c.linked then sendChar(to, c) end
+	end
+end
+
+local function updateLinkStatus()
+	if not linkStatus then return end
+	local n, online = 0, {}
+	for name in pairs(db.peers) do
+		n = n + 1
+		if peerOnline[name] then online[#online + 1] = name end
+	end
+	if n == 0 then
+		linkStatus:SetText("Play two accounts at once? Link them to see both in ProfCD.")
+	elseif #online > 0 then
+		linkStatus:SetText("Linked, online: |cff60ff60" .. tconcat(online, ", ") .. "|r")
+	else
+		linkStatus:SetText("Linked (" .. n .. " characters), other account not online")
+	end
+	unlinkButton:SetShown(n > 0)
+end
+
+local function peerSeen(name)
+	if peerOnline[name] then return end
+	peerOnline[name] = true
+	sendAll(name)
+	updateLinkStatus()
+end
+
+-- This character changed: tell the other account if it is online.
+local pushQueued = false
+local function runPush()
+	pushQueued = false
+	local sig = encodeChar(me, true)
+	if sig == lastSig then return end
+	lastSig = sig
+	for name in pairs(peerOnline) do sendChar(name, me) end
+end
+queuePush = function()
+	if pushQueued or not next(peerOnline) then return end
+	pushQueued = true
+	C_Timer.After(3, runPush)
+end
+
+local function sayHello()
+	lastSig = encodeChar(me, true)
+	for name in pairs(db.peers) do
+		if name ~= me.name then send(name, "H") end
+	end
+end
+
+local function unlinkLocal()
+	for key, c in pairs(db.chars) do
+		if c.linked then db.chars[key] = nil end
+	end
+	wipe(db.peers)
+	wipe(peerOnline)
+	updateLinkStatus()
+	drawWindow()
+end
+
+local function unlinkAll()
+	for name in pairs(peerOnline) do send(name, "U") end
+	unlinkLocal()
+	say("unlinked the other account.")
+end
+
+local function requestLink(name)
+	name = shortName(strtrim(name or ""))
+	if not name or name == "" then return end
+	if name:lower() == me.name:lower() then say("that is this character. Enter a character of your other account."); return end
+	pendingLink[name:lower()] = true
+	send(name, "L", true) -- loud: a "not playing" error is the answer the player needs here
+	say("asked " .. name .. " to link. Accept it on the other account.")
+end
+
+local function acceptLink(name)
+	db.peers[name] = true
+	send(name, "A")
+	peerSeen(name)
+	say("linked with " .. name .. ".")
+end
+
+local function onAddonMessage(prefix, msg, channel, sender)
+	if prefix ~= PREFIX or channel ~= "WHISPER" or not (db and me) then return end
+	local name = shortName(sender)
+	if not name or name == me.name then return end
+	local kind = msg:sub(1, 1)
+	if kind == "L" then
+		if isPeer(name) then peerOnline[name] = nil; peerSeen(name)
+		else StaticPopup_Show("PROFCD_LINK", name, nil, name) end
+		return
+	elseif kind == "A" then
+		if not pendingLink[name:lower()] then return end
+		pendingLink[name:lower()] = nil
+		db.peers[name] = true
+		say("linked with " .. name .. ".")
+	end
+	if not isPeer(name) then return end
+	if kind == "H" then
+		peerOnline[name] = true
+		sendAll(name)
+		updateLinkStatus()
+	elseif kind == "U" then
+		unlinkLocal()
+		say(name .. " unlinked the other account.")
+	elseif kind == "D" then
+		peerSeen(name)
+		local seq, i, n, part = msg:match("^D(%d+),(%d+),(%d+):(.*)$")
+		i, n = tonumber(i), tonumber(n)
+		if not (seq and i and n and n <= 20) then return end
+		local id = name .. seq
+		local box = inbox[id]
+		if not box then box = { got = 0 }; inbox[id] = box end
+		if not box[i] then box[i] = part; box.got = box.got + 1 end
+		if box.got < n then return end
+		inbox[id] = nil
+		local c = decodeChar(tconcat(box, "", 1, n))
+		if c then
+			mergeChar(c)
+			drawWindow()
+		end
+	else
+		peerSeen(name)
+	end
+end
+
+-- Whispers to characters of the other account that are not played right now make the
+-- server answer "No player named ... is currently playing". Those lines are hidden.
+local notFoundPattern
+local function filterNotFound(_, _, text)
+	if not (notFoundPattern and text) then return false end
+	local n = shortName(text:match(notFoundPattern))
+	local t = n and whispered[n:lower()]
+	if t and GetTime() - t < 10 then
+		if peerOnline[n] then peerOnline[n] = nil; updateLinkStatus() end
+		return true
+	end
+	return false
+end
+
+local function initLink()
+	if not (C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix) then return end
+	C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
+	if ERR_CHAT_PLAYER_NOT_FOUND_S then
+		notFoundPattern = "^" .. ERR_CHAT_PLAYER_NOT_FOUND_S:gsub("[%%%(%)%.%+%-%*%?%[%]%^%$]", "%%%0"):gsub("%%%%s", "(.+)") .. "$"
+		ChatFrame_AddMessageEventFilter("CHAT_MSG_SYSTEM", filterNotFound)
+	end
+end
+
+---@param p table
+local function popupEditBox(p)
+	return (p.GetEditBox and p:GetEditBox()) or p.editBox or p.EditBox or _G[p:GetName() .. "EditBox"]
+end
+
+StaticPopupDialogs["PROFCD_LINK_ASK"] = {
+	text = "Link with your other account: name of the character played there (on this realm, same faction).",
+	button1 = ACCEPT, button2 = CANCEL, hasEditBox = true, timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+	OnShow = function(self, data)
+		local eb = popupEditBox(self)
+		eb:SetText(data or "")
+		eb:HighlightText()
+		eb:SetFocus()
+	end,
+	OnAccept = function(self) requestLink(popupEditBox(self):GetText()) end,
+	EditBoxOnEnterPressed = function(self)
+		local p = self:GetParent()
+		requestLink(self:GetText())
+		p:Hide()
+	end,
+	EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+}
+
+StaticPopupDialogs["PROFCD_LINK"] = {
+	text = "%s asks to link ProfCD with this account. While both accounts are played, each sees the cooldowns and mats of the other. Only accept for your own other account.",
+	button1 = ACCEPT, button2 = DECLINE, timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+	OnAccept = function(_, name) acceptLink(name) end,
+}
+
+StaticPopupDialogs["PROFCD_UNLINK"] = {
+	text = "Unlink the other account? Its characters leave ProfCD on both accounts.",
+	button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+	OnAccept = function() unlinkAll() end,
+}
+
+local function askLink()
+	local target
+	if UnitIsPlayer("target") and not UnitIsUnit("target", "player") and UnitIsFriend("player", "target") then
+		target = shortName(UnitName("target"))
+	end
+	StaticPopup_Show("PROFCD_LINK_ASK", nil, nil, target)
 end
 
 ---------------------------------------------------------------- tooltip
@@ -492,6 +794,7 @@ drawWindow = function()
 	for _, c in ipairs(charList(db.showAlts)) do
 		if next(c.cds) then
 			local sub = c == me and "this character" or ("as of " .. date("%d.%m. %H:%M", c.seen or 0))
+			if c.linked then sub = sub .. ", other account" end
 			i = i + 1
 			y = placeRow(i, y, "char", nil, nameOf(c) .. "  |cff8d97a5" .. sub .. "|r", nil, nil, c ~= me and c or nil)
 			for _, cd in ipairs(TRACKED) do
@@ -516,7 +819,7 @@ drawWindow = function()
 	local viewH = min(contentH, MAX_VIEW_H)
 	scrollChild:SetHeight(contentH)
 	scrollFrame:SetHeight(viewH)
-	win:SetHeight(72 + viewH + 44)
+	win:SetHeight(102 + viewH + 44)
 end
 
 -- Players without the minimap button get an account-wide macro "ProfCD" (/pcd):
@@ -564,9 +867,18 @@ local function buildWindow()
 		function() return db.showAlts end, function(v) db.showAlts = v; drawWindow() end)
 	win:Check(380, -44, "Chat notice when ready", "A line in the chat when a cooldown of this character is ready.",
 		function() return db.notify end, function(v) db.notify = v; syncNotifyTicker() end)
+	local link = win:Button("Link other account", 140, askLink,
+		"Play two accounts at the same time? Link them once and each sees the cooldowns and mats of the other's characters while both are online. Target a character of the other account first to fill in its name.")
+	link:SetPoint("TOPLEFT", 16, -70)
+	linkStatus = win:Text(166, -76, "", 300)
+	linkStatus:SetWordWrap(false)
+	unlinkButton = win:Button("Unlink", 70, function() StaticPopup_Show("PROFCD_UNLINK") end,
+		"Removes the link and the characters of the other account, on both accounts.")
+	unlinkButton:SetPoint("TOPRIGHT", -16, -70)
+	updateLinkStatus()
 	scrollFrame = CreateFrame("ScrollFrame", nil, win, "UIPanelScrollFrameTemplate")
-	scrollFrame:SetPoint("TOPLEFT", 16, -72)
-	scrollFrame:SetPoint("TOPRIGHT", -32, -72)
+	scrollFrame:SetPoint("TOPLEFT", 16, -102)
+	scrollFrame:SetPoint("TOPRIGHT", -32, -102)
 	scrollFrame:SetHeight(120)
 	scrollChild = CreateFrame("Frame", nil, scrollFrame)
 	scrollChild:SetWidth(532)
@@ -635,14 +947,16 @@ end
 local LOGIN_EVENTS = {
 	"PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "SPELL_UPDATE_COOLDOWN", "SPELLS_CHANGED",
 	"TRADE_SKILL_SHOW", "TRADE_SKILL_UPDATE", "BANKFRAME_OPENED", "PLAYERBANKSLOTS_CHANGED",
-	"PLAYER_LOGOUT", "PLAYER_REGEN_ENABLED",
+	"PLAYER_LOGOUT", "PLAYER_REGEN_ENABLED", "CHAT_MSG_ADDON",
 }
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
-events:SetScript("OnEvent", function(self, event, arg1)
-	if event == "ADDON_LOADED" then
+events:SetScript("OnEvent", function(self, event, arg1, ...)
+	if event == "CHAT_MSG_ADDON" then
+		onAddonMessage(arg1, ...)
+	elseif event == "ADDON_LOADED" then
 		if arg1 ~= ADDON then return end
 		self:UnregisterEvent("ADDON_LOADED")
 		ProfCDDB = ProfCDDB or {}
@@ -653,6 +967,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
 		db.chars = db.chars or {}
 		db.reagents = db.reagents or {}
 		db.minimap = db.minimap or {}
+		db.peers = db.peers or {}
 	elseif event == "PLAYER_LOGIN" then
 		self:UnregisterEvent("PLAYER_LOGIN")
 		myRealm = GetRealmName()
@@ -678,6 +993,9 @@ events:SetScript("OnEvent", function(self, event, arg1)
 		me.cds = me.cds or {}
 		me.known = me.known or {}
 		me.mats = me.mats or {}
+		me.linked = nil
+		db.peers[name] = nil -- a character of this account is never a peer
+		initLink()
 		registerMinimap()
 		if not db.showMinimap then ensureMacro(false) end
 		for _, e in ipairs(LOGIN_EVENTS) do
@@ -692,6 +1010,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
 				loginReadyDone = true
 				checkReady(true)
 				syncNotifyTicker()
+				sayHello()
 			end)
 		else
 			queueScan(2)
