@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Internal: simpler Salt Shaker cooldown code, no change in behavior.
+
 ## 1.1.1
 
 - Fixed: the Salt Shaker cooldown no longer disappears or resets after putting the shaker in the bank, mailing it to another character, or relogging.
