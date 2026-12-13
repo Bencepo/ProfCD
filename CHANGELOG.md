@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1
+
+- Fixed: the Salt Shaker cooldown no longer disappears or resets after putting the shaker in the bank, mailing it to another character, or relogging.
+
 ## 1.1.0
 
 - Two accounts at once: "Link other account" in the window links a second account that is played at the same time. Both then see the cooldowns and mats of every character of the other account, updated live while both are online (same realm and faction). Linking is done once and works for all characters; "Unlink" removes it on both sides.

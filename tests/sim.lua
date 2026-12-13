@@ -76,8 +76,26 @@ local function newClient(name, guid, spells)
 		if not readyAt or readyAt <= env.GetTime() then return { startTime = 0, duration = 0 } end
 		return { startTime = readyAt - 3600, duration = 3600 }
 	end }
-	env.C_Item = { GetItemCount = function(id) return id == 15846 and 0 or 2 end }
-	env.C_Container = { GetItemCooldown = function() return 0, 0 end }
+	env.C_Item = { GetItemCount = function(id, bank)
+		if id == 15846 then
+			local n = c.shakerBags or 0
+			if bank and c.clientBankOpen then n = n + (c.shakerBank or 0) end
+			return n
+		end
+		return 2
+	end }
+	env.C_Container = { GetItemCooldown = function(id)
+		if id == 15846 and (c.shakerBags or 0) > 0 then
+			local en = c.shakerEnable
+			if en == nil then en = 1 end
+			local readyAt = c.shakerReadyAt
+			if readyAt and readyAt > env.GetTime() then
+				return readyAt - 255600, 255600, en
+			end
+			return 0, 0, en
+		end
+		return 0, 0, 0
+	end }
 	env.Enum = { SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3 } }
 	env.C_ChatInfo = {
 		RegisterAddonMessagePrefix = function() end,
@@ -176,4 +194,68 @@ bobalt.env.StaticPopupDialogs.PROFCD_UNLINK.OnAccept()
 advance(10)
 check(count(dbA.chars) == 2 and count(dbB.chars) == 2, "unlink removes the other account on both sides")
 check(next(dbA.peers) == nil and next(dbB.peers) == nil, "no peers left")
+tailor.logout(); bobalt.logout(); advance(5)
+
+-- Salt Shaker persistence tests
+local dbS = {}
+local lw = newClient("Tanner", "Player-5000-0000CCCC", {})
+lw.shakerBags = 1
+lw.login(dbS); advance(10)
+check(dbS.chars["Player-5000-0000CCCC"].cds.saltshaker == 0, "Salt Shaker starts Ready when in bags")
+
+-- Use Salt Shaker (triggers BAG_UPDATE_COOLDOWN only)
+lw.shakerReadyAt = lw.env.GetTime() + 255600
+lw.fire("BAG_UPDATE_COOLDOWN"); advance(2)
+local savedCD = dbS.chars["Player-5000-0000CCCC"].cds.saltshaker
+check(savedCD and savedCD > lw.env.time() + 250000, "BAG_UPDATE_COOLDOWN records 71h Salt Shaker cooldown")
+
+-- Deposit Salt Shaker into bank, close bank (client GetItemCount(15846, true) now returns 0!), and log out
+lw.clientBankOpen = true
+lw.fire("BANKFRAME_OPENED"); advance(0.5)
+lw.shakerBags, lw.shakerBank = 0, 1
+lw.fire("PLAYERBANKSLOTS_CHANGED"); advance(0.5)
+lw.clientBankOpen = false
+lw.fire("BANKFRAME_CLOSED")
+lw.fire("BAG_UPDATE_DELAYED"); advance(2)
+lw.logout(); advance(100)
+check(dbS.chars["Player-5000-0000CCCC"].cds.saltshaker == savedCD, "Salt Shaker CD survives closing bank and logging out")
+
+-- Relog without opening bank (early BAG_UPDATE_DELAYED fires at 0.2s before 5s login timer)
+lw = newClient("Tanner", "Player-5000-0000CCCC", {})
+lw.shakerBags, lw.shakerBank, lw.clientBankOpen = 0, 1, false
+lw.login(dbS)
+advance(0.2); lw.fire("BAG_UPDATE_DELAYED")
+advance(10)
+check(dbS.chars["Player-5000-0000CCCC"].cds.saltshaker == savedCD, "Salt Shaker CD persists across relog with unopened bank")
+lw.logout(); advance(100)
+
+-- Relog with Salt Shaker in bags, even if client reports 0,0,0 (uncached) or 0,0,1 after relog
+lw = newClient("Tanner", "Player-5000-0000CCCC", {})
+lw.shakerBags, lw.shakerReadyAt, lw.shakerEnable = 1, nil, 1
+lw.login(dbS)
+advance(0.2); lw.fire("BAG_UPDATE_DELAYED")
+advance(10)
+check(dbS.chars["Player-5000-0000CCCC"].cds.saltshaker == savedCD, "Salt Shaker CD persists if client reports 0 while timer unexpired")
+
+-- Mail shared Salt Shaker to an alt and open bank (0 in bags, 0 in bank) while CD is still running
+lw.shakerBags, lw.shakerBank, lw.clientBankOpen = 0, 0, true
+lw.fire("BANKFRAME_OPENED"); advance(1)
+lw.clientBankOpen = false; lw.fire("BANKFRAME_CLOSED")
+lw.logout(); advance(10)
+check(dbS.chars["Player-5000-0000CCCC"].cds.saltshaker == savedCD, "Salt Shaker CD persists after mailing shaker to an alt")
+
+-- Advance past cooldown expiration while Salt Shaker is back in the unopened bank: login announces Ready
+lw = newClient("Tanner", "Player-5000-0000CCCC", {})
+lw.shakerBags, lw.shakerBank, lw.clientBankOpen = 0, 1, false
+dbS.chars["Player-5000-0000CCCC"].known.salt = true
+advance(260000)
+lw.login(dbS); advance(10)
+local readySaid = false
+for _, line in ipairs(lw.chat) do
+	if line:find("Salt Shaker is ready") then readySaid = true end
+end
+check(readySaid, "login ready notice fires when banked Salt Shaker cooldown finishes offline")
+check(dbS.chars["Player-5000-0000CCCC"].cds.saltshaker ~= nil, "banked Salt Shaker entry stays tracked when ready")
+lw.logout()
+
 print("all passed")

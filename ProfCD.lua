@@ -52,7 +52,7 @@ local TRACKED = {
 	{ key = "mooncloth", label = "Mooncloth", icon = 14342, recipes = {
 		{ id = 18560, label = "Mooncloth", reagents = { { 14256, 2 } } },
 	} },
-	{ key = "saltshaker", label = "Salt Shaker", icon = 15846, item = 15846, recipes = {
+	{ key = "saltshaker", label = "Salt Shaker", icon = 15846, item = 15846, spell = 19566, recipes = {
 		{ id = "salt", label = "Refined Deeprock Salt", reagents = { { 8150, 1 } } },
 	} },
 }
@@ -76,7 +76,7 @@ for _, cd in ipairs(TRACKED) do
 end
 
 local db, me, myRealm, myServer, win, scrollFrame, scrollChild, LDBIcon
-local readyTicker, queuePush, linkStatus, unlinkButton
+local readyTicker, queueScan, queuePush, linkStatus, unlinkButton
 
 ---------------------------------------------------------------- helpers
 -- Older API functions, used only where the C_ namespaces are missing.
@@ -126,8 +126,9 @@ local function isKnown(id)
 end
 
 -- Seconds left, 0 when ready, nil when the value cannot be trusted right now.
-local function normalize(start, duration)
+local function normalize(start, duration, enable)
 	if start == nil or duration == nil or issecret(start) or issecret(duration) then return nil end
+	if enable ~= nil and not issecret(enable) and (enable == 0 or enable == false) then return nil end
 	if duration == 0 then return 0 end
 	if duration < 60 then return nil end -- global cooldown
 	local t = GetTime()
@@ -145,10 +146,41 @@ local function spellCD(id)
 	if fn then return normalize(fn(id)) end
 end
 
+---@type Enum.BagIndex[]
+local BAG_IDS = { 0, 1, 2, 3, 4 }
+local itemRequested = {}
+
 local function itemCD(id)
-	if C_Container and C_Container.GetItemCooldown then return normalize(C_Container.GetItemCooldown(id)) end
-	local fn = legacyFn("GetItemCooldown")
-	if fn then return normalize(fn(id)) end
+	local best
+	if C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemID and C_Container.GetContainerItemCooldown then
+		for _, bag in ipairs(BAG_IDS) do
+			for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+				if C_Container.GetContainerItemID(bag, slot) == id then
+					local rem = normalize(C_Container.GetContainerItemCooldown(bag, slot))
+					if rem and (not best or rem > best) then best = rem end
+				end
+			end
+		end
+	end
+	local rem
+	if C_Container and C_Container.GetItemCooldown then
+		rem = normalize(C_Container.GetItemCooldown(id))
+	elseif C_Item and C_Item.GetItemCooldown then
+		rem = normalize(C_Item.GetItemCooldown(id))
+	else
+		local fn = legacyFn("GetItemCooldown")
+		if fn then rem = normalize(fn(id)) end
+	end
+	if rem and (not best or rem > best) then best = rem end
+	if (not best or best == 0) and C_Item and C_Item.IsItemDataCachedByID and not C_Item.IsItemDataCachedByID(id) then
+		if not itemRequested[id] then
+			itemRequested[id] = true
+			if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+			if queueScan then queueScan(1) end
+		end
+		return nil
+	end
+	return best
 end
 
 local function reagentsOf(r)
@@ -257,30 +289,49 @@ end
 ---------------------------------------------------------------- scanning
 local drawWindow
 local seenMats = {}
+local bankOpen = false
 
 local function scan()
 	if not me then return end
 	local now = time()
 	local justReady
 	for _, cd in ipairs(TRACKED) do
+		local prev = me.cds[cd.key]
 		local any, unsure, best = false, false, 0
 		local inBags = cd.item and itemCount(cd.item, false) > 0
 		for _, r in ipairs(cd.recipes) do
 			local known
-			if cd.item then known = itemCount(cd.item, true) > 0 else known = isKnown(r.id) end
+			if cd.item then
+				-- Bank contents can only be read while the bank is open; outside the bank keep
+				-- a previously seen shaker (and never drop an active cooldown, e.g. mailed to an alt).
+				if inBags then
+					known = true
+				elseif bankOpen then
+					known = itemCount(cd.item, true) > 0
+				else
+					known = me.known[r.id] or prev ~= nil
+				end
+				if not known and prev and prev > now then known = true end
+			else
+				known = isKnown(r.id)
+			end
 			me.known[r.id] = known or nil
 			if known then
 				any = true
 				local rem
 				if cd.item then
 					if inBags then rem = itemCD(cd.item) end -- the cooldown only shows while it is in the bags
+					local srem = cd.spell and spellCD(cd.spell)
+					if srem and srem > 0 and (not rem or srem > rem) then rem = srem end
+					if (rem == nil or rem == 0) and prev and prev > now and prev - now <= 7 * 86400 then
+						rem = nil
+					end
 				else
 					rem = spellCD(r.id)
 				end
 				if rem == nil then unsure = true elseif rem > best then best = rem end
 			end
 		end
-		local prev = me.cds[cd.key]
 		if not any then
 			me.cds[cd.key] = nil
 		elseif best > 0 then
@@ -364,8 +415,8 @@ local function runQueuedScan()
 	scan()
 end
 
-local function queueScan(delay)
-	if scanQueued then return end
+queueScan = function(delay)
+	if not loginReadyDone or scanQueued then return end
 	scanQueued = true
 	C_Timer.After(delay or 1, runQueuedScan)
 end
@@ -669,7 +720,7 @@ end
 
 ---------------------------------------------------------------- tooltip
 local function fillTooltip(tt)
-	scan()
+	if loginReadyDone then scan() end
 	tt:AddLine("ProfCD", ACCENT[1], ACCENT[2], ACCENT[3])
 	local any = false
 	for _, c in ipairs(charList(db.showAlts)) do
@@ -859,7 +910,7 @@ local function buildWindow()
 		name = "ProfCDWindow", title = "ProfCD", subtitle = "profession cooldowns",
 		width = 580, height = 200, accent = ACCENT, db = db, posKey = "winPos",
 		bugUrl = BUG_URL, hint = "drag to move",
-		onShow = function() scan(); drawWindow() end,
+		onShow = function() if loginReadyDone then scan() end; drawWindow() end,
 	})
 	win:Check(16, -44, "Minimap button", 'Show the ProfCD button at the minimap. Turned off, a macro "ProfCD" is made for you: one click opens this window, the next closes it. /pcd works too.',
 		function() return db.showMinimap end, function(v) db.showMinimap = v; applyMinimap(true) end)
@@ -945,8 +996,9 @@ end
 
 ---------------------------------------------------------------- events
 local LOGIN_EVENTS = {
-	"PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "SPELL_UPDATE_COOLDOWN", "SPELLS_CHANGED",
-	"TRADE_SKILL_SHOW", "TRADE_SKILL_UPDATE", "BANKFRAME_OPENED", "PLAYERBANKSLOTS_CHANGED",
+	"PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "BAG_UPDATE_COOLDOWN",
+	"SPELL_UPDATE_COOLDOWN", "SPELLS_CHANGED", "TRADE_SKILL_SHOW", "TRADE_SKILL_UPDATE",
+	"BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED",
 	"PLAYER_LOGOUT", "PLAYER_REGEN_ENABLED", "CHAT_MSG_ADDON",
 }
 
@@ -1015,6 +1067,13 @@ events:SetScript("OnEvent", function(self, event, arg1, ...)
 		else
 			queueScan(2)
 		end
+	elseif event == "BANKFRAME_OPENED" then
+		bankOpen = true
+		queueScan(0.2)
+	elseif event == "BANKFRAME_CLOSED" then
+		bankOpen = false
+	elseif event == "PLAYERBANKSLOTS_CHANGED" then
+		if bankOpen then queueScan(0.2) end
 	elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_UPDATE" then
 		queueLearnReagents()
 		queueScan(1)
@@ -1025,7 +1084,7 @@ events:SetScript("OnEvent", function(self, event, arg1, ...)
 			macroForce = false
 		end
 	elseif event == "PLAYER_LOGOUT" then
-		scan()
+		if loginReadyDone then scan() end
 	else
 		queueScan(1)
 	end
