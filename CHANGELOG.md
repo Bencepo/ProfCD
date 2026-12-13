@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.2
 
 - Internal: simpler Salt Shaker cooldown code, no change in behavior.
 
