@@ -86,8 +86,7 @@ local function newClient(name, guid, spells)
 	end }
 	env.C_Container = { GetItemCooldown = function(id)
 		if id == 15846 and (c.shakerBags or 0) > 0 then
-			local en = c.shakerEnable
-			if en == nil then en = 1 end
+			local en = c.shakerEnable or 1
 			local readyAt = c.shakerReadyAt
 			if readyAt and readyAt > env.GetTime() then
 				return readyAt - 255600, 255600, en

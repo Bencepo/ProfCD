@@ -146,6 +146,12 @@ local function spellCD(id)
 	if fn then return normalize(fn(id)) end
 end
 
+-- Larger of two remaining times; nil only when both are nil.
+local function maxRem(a, b)
+	if not a then return b elseif not b then return a end
+	return max(a, b)
+end
+
 ---@type Enum.BagIndex[]
 local BAG_IDS = { 0, 1, 2, 3, 4 }
 local itemRequested = {}
@@ -156,8 +162,7 @@ local function itemCD(id)
 		for _, bag in ipairs(BAG_IDS) do
 			for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
 				if C_Container.GetContainerItemID(bag, slot) == id then
-					local rem = normalize(C_Container.GetContainerItemCooldown(bag, slot))
-					if rem and (not best or rem > best) then best = rem end
+					best = maxRem(best, normalize(C_Container.GetContainerItemCooldown(bag, slot)))
 				end
 			end
 		end
@@ -171,12 +176,12 @@ local function itemCD(id)
 		local fn = legacyFn("GetItemCooldown")
 		if fn then rem = normalize(fn(id)) end
 	end
-	if rem and (not best or rem > best) then best = rem end
+	best = maxRem(best, rem)
 	if (not best or best == 0) and C_Item and C_Item.IsItemDataCachedByID and not C_Item.IsItemDataCachedByID(id) then
 		if not itemRequested[id] then
 			itemRequested[id] = true
 			if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
-			if queueScan then queueScan(1) end
+			queueScan(1)
 		end
 		return nil
 	end
@@ -291,8 +296,9 @@ local drawWindow
 local seenMats = {}
 local bankOpen = false
 
-local function scan()
-	if not me then return end
+-- Before the delayed login scan (force) cooldowns and bank contents are unreliable.
+local function scan(force)
+	if not me or not (loginReadyDone or force) then return end
 	local now = time()
 	local justReady
 	for _, cd in ipairs(TRACKED) do
@@ -307,11 +313,10 @@ local function scan()
 				if inBags then
 					known = true
 				elseif bankOpen then
-					known = itemCount(cd.item, true) > 0
+					known = itemCount(cd.item, true) > 0 or (prev ~= nil and prev > now)
 				else
 					known = me.known[r.id] or prev ~= nil
 				end
-				if not known and prev and prev > now then known = true end
 			else
 				known = isKnown(r.id)
 			end
@@ -322,8 +327,9 @@ local function scan()
 				if cd.item then
 					if inBags then rem = itemCD(cd.item) end -- the cooldown only shows while it is in the bags
 					local srem = cd.spell and spellCD(cd.spell)
-					if srem and srem > 0 and (not rem or srem > rem) then rem = srem end
-					if (rem == nil or rem == 0) and prev and prev > now and prev - now <= 7 * 86400 then
+					if srem and srem > 0 then rem = maxRem(rem, srem) end
+					-- a 0 reading never cuts short a saved timer (plausibility window: one week)
+					if rem == 0 and prev and prev > now and prev - now <= 7 * 86400 then
 						rem = nil
 					end
 				else
@@ -720,7 +726,7 @@ end
 
 ---------------------------------------------------------------- tooltip
 local function fillTooltip(tt)
-	if loginReadyDone then scan() end
+	scan()
 	tt:AddLine("ProfCD", ACCENT[1], ACCENT[2], ACCENT[3])
 	local any = false
 	for _, c in ipairs(charList(db.showAlts)) do
@@ -910,7 +916,7 @@ local function buildWindow()
 		name = "ProfCDWindow", title = "ProfCD", subtitle = "profession cooldowns",
 		width = 580, height = 200, accent = ACCENT, db = db, posKey = "winPos",
 		bugUrl = BUG_URL, hint = "drag to move",
-		onShow = function() if loginReadyDone then scan() end; drawWindow() end,
+		onShow = function() scan(); drawWindow() end,
 	})
 	win:Check(16, -44, "Minimap button", 'Show the ProfCD button at the minimap. Turned off, a macro "ProfCD" is made for you: one click opens this window, the next closes it. /pcd works too.',
 		function() return db.showMinimap end, function(v) db.showMinimap = v; applyMinimap(true) end)
@@ -1058,7 +1064,7 @@ events:SetScript("OnEvent", function(self, event, arg1, ...)
 			self.loggedIn = true
 			-- cooldowns and spells are not reliable in the first moments after login
 			C_Timer.After(5, function()
-				scan()
+				scan(true)
 				loginReadyDone = true
 				checkReady(true)
 				syncNotifyTicker()
@@ -1084,7 +1090,7 @@ events:SetScript("OnEvent", function(self, event, arg1, ...)
 			macroForce = false
 		end
 	elseif event == "PLAYER_LOGOUT" then
-		if loginReadyDone then scan() end
+		scan()
 	else
 		queueScan(1)
 	end
