@@ -18,8 +18,8 @@ local tconcat, tsort, tremove = table.concat, table.sort, table.remove
 local format, date, time, GetTime, wipe = format, date, time, GetTime, wipe
 local issecret = issecretvalue or function() return false end
 local BUG_URL = "https://github.com/Bencepo/ProfCD/issues/new/choose"
-local ACCENT = { 0.55, 0.80, 0.95, 1 }
-local ACCENT_HEX = "|cff8cccf2"
+local ACCENT = { 0.118, 0.784, 0.235, 1 } -- the green of the logo
+local ACCENT_HEX = "|cff1ec83c"
 
 local DEFAULTS = {
 	showMinimap = true, -- minimap button
@@ -876,7 +876,10 @@ drawWindow = function()
 	local viewH = min(contentH, MAX_VIEW_H)
 	scrollChild:SetHeight(contentH)
 	scrollFrame:SetHeight(viewH)
-	win:SetHeight(102 + viewH + 44)
+	-- the list sits in the always visible box on top; the window follows its height
+	win.listBox.h = viewH + 12
+	win.listBox:SetHeight(viewH + 12)
+	win:Relayout()
 end
 
 -- Players without the minimap button get an account-wide macro "ProfCD" (/pcd):
@@ -912,35 +915,54 @@ end
 
 local function buildWindow()
 	local UI = LibStub("BencepoUI-1.0")
+	-- colours of the logo family with ProfCD's green; the player's style (Appearance) on top
+	local THEME = UI:ApplyStyle({ accent = ACCENT }, db.style)
 	win = UI:CreateWindow({
 		name = "ProfCDWindow", title = "ProfCD", subtitle = "profession cooldowns",
-		width = 580, height = 200, accent = ACCENT, db = db, posKey = "winPos",
+		width = 580, height = 200, theme = THEME, accent = ACCENT, db = db, posKey = "winPos",
 		bugUrl = BUG_URL, hint = "drag to move",
 		onShow = function() scan(); drawWindow() end,
 	})
-	win:Check(16, -44, "Minimap button", 'Show the ProfCD button at the minimap. Turned off, a macro "ProfCD" is made for you: one click opens this window, the next closes it. /pcd works too.',
-		function() return db.showMinimap end, function(v) db.showMinimap = v; applyMinimap(true) end)
-	win:Check(170, -44, "Show other characters", "Cooldowns and mats of your other characters, as of their last login.",
-		function() return db.showAlts end, function(v) db.showAlts = v; drawWindow() end)
-	win:Check(380, -44, "Chat notice when ready", "A line in the chat when a cooldown of this character is ready.",
-		function() return db.notify end, function(v) db.notify = v; syncNotifyTicker() end)
-	local link = win:Button("Link other account", 140, askLink,
-		"Play two accounts at the same time? Link them once and each sees the cooldowns and mats of the other's characters while both are online. Target a character of the other account first to fill in its name.")
-	link:SetPoint("TOPLEFT", 16, -70)
-	linkStatus = win:Text(166, -76, "", 300)
-	linkStatus:SetWordWrap(false)
-	unlinkButton = win:Button("Unlink", 70, function() StaticPopup_Show("PROFCD_UNLINK") end,
-		"Removes the link and the characters of the other account, on both accounts.")
-	unlinkButton:SetPoint("TOPRIGHT", -16, -70)
-	updateLinkStatus()
-	scrollFrame = CreateFrame("ScrollFrame", nil, win, "UIPanelScrollFrameTemplate")
-	scrollFrame:SetPoint("TOPLEFT", 16, -102)
-	scrollFrame:SetPoint("TOPRIGHT", -32, -102)
+	-- always visible: the cooldown list
+	local box = win:Banner(132)
+	win.listBox = box
+	scrollFrame = CreateFrame("ScrollFrame", nil, box, "UIPanelScrollFrameTemplate")
+	scrollFrame:SetPoint("TOPLEFT", 4, -6)
+	scrollFrame:SetPoint("TOPRIGHT", -24, -6)
 	scrollFrame:SetHeight(120)
 	scrollChild = CreateFrame("Frame", nil, scrollFrame)
-	scrollChild:SetWidth(532)
+	scrollChild:SetWidth(524)
 	scrollChild:SetHeight(1)
 	scrollFrame:SetScrollChild(scrollChild)
+
+	-- collapsible sections, all closed at first
+	local sec = win:Section("options", "Options", 32)
+	sec:Check(16, -8, "Minimap button", 'Show the ProfCD button at the minimap. Turned off, a macro "ProfCD" is made for you: one click opens this window, the next closes it. /pcd works too.',
+		function() return db.showMinimap end, function(v) db.showMinimap = v; applyMinimap(true) end)
+	sec:Check(170, -8, "Show other characters", "Cooldowns and mats of your other characters, as of their last login.",
+		function() return db.showAlts end, function(v) db.showAlts = v; drawWindow() end)
+	sec:Check(380, -8, "Chat notice when ready", "A line in the chat when a cooldown of this character is ready.",
+		function() return db.notify end, function(v) db.notify = v; syncNotifyTicker() end)
+
+	sec = win:Section("link", "Second account", 36)
+	local link = sec:Button("Link other account", 140, askLink,
+		"Play two accounts at the same time? Link them once and each sees the cooldowns and mats of the other's characters while both are online. Target a character of the other account first to fill in its name.")
+	link:SetPoint("TOPLEFT", 16, -8)
+	linkStatus = sec:Text(166, -14, "", 300)
+	linkStatus:SetWordWrap(false)
+	unlinkButton = sec:Button("Unlink", 70, function() StaticPopup_Show("PROFCD_UNLINK") end,
+		"Removes the link and the characters of the other account, on both accounts.")
+	unlinkButton:SetPoint("TOPRIGHT", -16, -8)
+	updateLinkStatus()
+
+	sec = win:Section("style", "Appearance", 56)
+	sec:Dropdown(16, -6, "Style", 200, UI:StyleChoices(), function() return db.style or "logo" end, function(v)
+		if v == (db.style or "logo") then return end
+		db.style = v
+		UI:AskReload()
+	end, "Colours of ProfCD's window. Applies after reloading the interface.")
+	sec:Text(270, -10, "A new style applies after reloading the interface (/reload).", 280)
+
 	local acc = 0
 	win:HookScript("OnShow", function() acc = 0 end)
 	win:HookScript("OnUpdate", function(_, e)

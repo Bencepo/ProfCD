@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The cooldown list stays on top; the options below are in sections that open and close with a click on their heading (Options, Second account, Appearance), all closed at first. The window is only as tall as the list and the open sections.
+- Colours of the Bencepo logo family (warm black, ProfCD green). Appearance > Style: Logo, Slate (the old blue grey) or Graphite; applies after a reload.
+- /pcd menu (or /pcd alone) opens the window.
+
 ## 1.1.2
 
 - Internal: simpler Salt Shaker cooldown code, no change in behavior.
