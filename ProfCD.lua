@@ -877,8 +877,9 @@ drawWindow = function()
 	scrollChild:SetHeight(contentH)
 	scrollFrame:SetHeight(viewH)
 	-- the list sits in the always visible box on top; the window follows its height
-	win.listBox.h = viewH + 12
-	win.listBox:SetHeight(viewH + 12)
+	local box = win.banner
+	box.h = viewH + 12
+	box:SetHeight(box.h)
 	win:Relayout()
 end
 
@@ -919,13 +920,12 @@ local function buildWindow()
 	local THEME = UI:ApplyStyle({ accent = ACCENT }, db.style)
 	win = UI:CreateWindow({
 		name = "ProfCDWindow", title = "ProfCD", subtitle = "profession cooldowns",
-		width = 580, height = 200, theme = THEME, accent = ACCENT, db = db, posKey = "winPos",
+		width = 580, height = 200, theme = THEME, db = db, posKey = "winPos",
 		bugUrl = BUG_URL, hint = "drag to move",
 		onShow = function() scan(); drawWindow() end,
 	})
 	-- always visible: the cooldown list
 	local box = win:Banner(132)
-	win.listBox = box
 	scrollFrame = CreateFrame("ScrollFrame", nil, box, "UIPanelScrollFrameTemplate")
 	scrollFrame:SetPoint("TOPLEFT", 4, -6)
 	scrollFrame:SetPoint("TOPRIGHT", -24, -6)
@@ -956,8 +956,9 @@ local function buildWindow()
 	updateLinkStatus()
 
 	sec = win:Section("style", "Appearance", 56)
-	sec:Dropdown(16, -6, "Style", 200, UI:StyleChoices(), function() return db.style or "logo" end, function(v)
-		if v == (db.style or "logo") then return end
+	local function currentStyle() return db.style or "logo" end
+	sec:Dropdown(16, -6, "Style", 200, UI:StyleChoices(), currentStyle, function(v)
+		if v == currentStyle() then return end
 		db.style = v
 		UI:AskReload()
 	end, "Colours of ProfCD's window. Applies after reloading the interface.")
