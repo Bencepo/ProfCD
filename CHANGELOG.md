@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Readable without a background: with the window background off, the texts get an outline.
 - Appearance > window look: opacity and background colour of the addon's windows (apply at once; the settings window keeps its own colours and stays solid), the background can be switched off entirely, and an accent colour of your own (applies after a reload), with Reset look.
 - Short command /pc opens the addon (next to the long one).
 - Second account: the hint next to "Link other account" is no longer cut off.
