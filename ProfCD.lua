@@ -919,7 +919,7 @@ end
 local function buildWindow()
 	local UI = LibStub("BencepoUI-1.0")
 	-- colours of the logo family with ProfCD's green; the player's style (Appearance) on top
-	local THEME = UI:ApplyStyle({ accent = ACCENT }, db.style)
+	local THEME = UI:ApplyStyle({ accent = ACCENT }, db.style, UI:Look(db))
 	win = UI:CreateWindow({
 		name = "ProfCDWindow", title = "ProfCD", addon = "ProfCD", subtitle = "profession cooldowns",
 		width = 580, height = 200, theme = THEME, db = db, posKey = "winPos",
@@ -929,7 +929,7 @@ local function buildWindow()
 	-- always visible: the cooldown list
 	local box = win:Banner(132)
 	-- the list sits on a card (crest windows draw no box around the banner)
-	box:SetBackdropColor(win.T.panel[1], win.T.panel[2], win.T.panel[3], 1)
+	LibStub("BencepoUI-1.0"):Paint(box, win.T.panel, 1)
 	box:SetBackdropBorderColor(win.T.line[1], win.T.line[2], win.T.line[3], 1)
 	scrollFrame = CreateFrame("ScrollFrame", nil, box, "UIPanelScrollFrameTemplate")
 	scrollFrame:SetPoint("TOPLEFT", 4, -6)
@@ -967,6 +967,7 @@ local function buildWindow()
 		UI:AskReload()
 	end, "Colours of ProfCD's window. Applies after reloading the interface.")
 	sec:Text(270, -10, "A new style applies after reloading the interface (/reload).", 280)
+	sec:WindowLook(UI:Look(db))
 
 	local acc = 0
 	win:HookScript("OnShow", function() acc = 0 end)
