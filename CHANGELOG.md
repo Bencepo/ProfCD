@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Settings: a section with its options in one column shows them centred; sections with two columns stay as they are.
+- Settings: the options of a section are centred from top to bottom; with one column also from left to right.
 - Settings: switch labels and slider bars always stay inside their section (smaller font or a second line where needed).
 - Section titles are centred; dropdowns stay inside the window (a long choice uses a smaller font) and show a chevron.
 - No text in the windows is cut off any more: buttons, tiles and dropdowns grow or wrap to fit their text.
