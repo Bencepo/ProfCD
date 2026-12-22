@@ -923,7 +923,7 @@ local function buildWindow()
 	win = UI:CreateWindow({
 		name = "ProfCDWindow", title = "ProfCD", addon = "ProfCD", subtitle = "profession cooldowns",
 		width = 580, height = 200, theme = THEME, db = db, posKey = "winPos",
-		bugUrl = BUG_URL, hint = "drag to move",
+		bugUrl = BUG_URL,
 		onShow = function() scan(); drawWindow() end,
 	})
 	-- always visible: the cooldown list
