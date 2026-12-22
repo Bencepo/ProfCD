@@ -919,13 +919,16 @@ local function buildWindow()
 	-- colours of the logo family with ProfCD's green; the player's style (Appearance) on top
 	local THEME = UI:ApplyStyle({ accent = ACCENT }, db.style)
 	win = UI:CreateWindow({
-		name = "ProfCDWindow", title = "ProfCD", subtitle = "profession cooldowns",
+		name = "ProfCDWindow", title = "ProfCD", addon = "ProfCD", subtitle = "profession cooldowns",
 		width = 580, height = 200, theme = THEME, db = db, posKey = "winPos",
 		bugUrl = BUG_URL, hint = "drag to move",
 		onShow = function() scan(); drawWindow() end,
 	})
 	-- always visible: the cooldown list
 	local box = win:Banner(132)
+	-- the list sits on a card (crest windows draw no box around the banner)
+	box:SetBackdropColor(win.T.panel[1], win.T.panel[2], win.T.panel[3], 1)
+	box:SetBackdropBorderColor(win.T.line[1], win.T.line[2], win.T.line[3], 1)
 	scrollFrame = CreateFrame("ScrollFrame", nil, box, "UIPanelScrollFrameTemplate")
 	scrollFrame:SetPoint("TOPLEFT", 4, -6)
 	scrollFrame:SetPoint("TOPRIGHT", -24, -6)
@@ -936,7 +939,7 @@ local function buildWindow()
 	scrollFrame:SetScrollChild(scrollChild)
 
 	-- collapsible sections, all closed at first
-	local sec = win:Section("options", "Options", 32)
+	local sec = win:Section("options", "Options", 32, "gear")
 	sec:Check(16, -8, "Minimap button", 'Show the ProfCD button at the minimap. Turned off, a macro "ProfCD" is made for you: one click opens this window, the next closes it. /pcd works too.',
 		function() return db.showMinimap end, function(v) db.showMinimap = v; applyMinimap(true) end)
 	sec:Check(170, -8, "Show other characters", "Cooldowns and mats of your other characters, as of their last login.",
@@ -944,7 +947,7 @@ local function buildWindow()
 	sec:Check(380, -8, "Chat notice when ready", "A line in the chat when a cooldown of this character is ready.",
 		function() return db.notify end, function(v) db.notify = v; syncNotifyTicker() end)
 
-	sec = win:Section("link", "Second account", 36)
+	sec = win:Section("link", "Second account", 36, "link")
 	local link = sec:Button("Link other account", 140, askLink,
 		"Play two accounts at the same time? Link them once and each sees the cooldowns and mats of the other's characters while both are online. Target a character of the other account first to fill in its name.")
 	link:SetPoint("TOPLEFT", 16, -8)
@@ -955,7 +958,7 @@ local function buildWindow()
 	unlinkButton:SetPoint("TOPRIGHT", -16, -8)
 	updateLinkStatus()
 
-	sec = win:Section("style", "Appearance", 56)
+	sec = win:Section("style", "Appearance", 56, "palette")
 	local function currentStyle() return db.style or "logo" end
 	sec:Dropdown(16, -6, "Style", 200, UI:StyleChoices(), currentStyle, function(v)
 		if v == currentStyle() then return end
