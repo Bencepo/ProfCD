@@ -551,6 +551,8 @@ local function updateLinkStatus()
 		linkStatus:SetText("Linked (" .. n .. " characters), other account not online")
 	end
 	unlinkButton:SetShown(n > 0)
+	-- the whole width when Unlink is hidden, so the text is never cut
+	linkStatus:SetWidth(n > 0 and 300 or 398)
 end
 
 local function peerSeen(name)
@@ -951,8 +953,7 @@ local function buildWindow()
 	local link = sec:Button("Link other account", 140, askLink,
 		"Play two accounts at the same time? Link them once and each sees the cooldowns and mats of the other's characters while both are online. Target a character of the other account first to fill in its name.")
 	link:SetPoint("TOPLEFT", 16, -8)
-	linkStatus = sec:Text(166, -14, "", 300)
-	linkStatus:SetWordWrap(false)
+	linkStatus = sec:Text(166, -14, "", 398)
 	unlinkButton = sec:Button("Unlink", 70, function() StaticPopup_Show("PROFCD_UNLINK") end,
 		"Removes the link and the characters of the other account, on both accounts.")
 	unlinkButton:SetPoint("TOPRIGHT", -16, -8)
