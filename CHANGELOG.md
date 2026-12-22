@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Short command /pc opens the addon (next to the long one).
 - Second account: the hint next to "Link other account" is no longer cut off.
 - Fix: the settings toolkit no longer taints the game's popups and Escape menu (blocked actions such as stopping a cast or opening the spellbook).
 - Settings: the options of a section are centred from top to bottom; with one column also from left to right.

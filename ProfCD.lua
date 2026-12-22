@@ -1002,6 +1002,7 @@ function ProfCD_OnCompartmentClick() toggleWindow() end
 
 SLASH_PROFCD1 = "/profcd"
 SLASH_PROFCD2 = "/pcd"
+SLASH_PROFCD3 = "/pc"
 SlashCmdList.PROFCD = function(msg)
 	if not (db and me) then return end
 	msg = strtrim(msg or "")
