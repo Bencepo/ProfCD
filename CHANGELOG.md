@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Second account: a character record that was cut off when the other account logged out no longer spoils the next one, and a broken record part no longer causes a Lua error.
+- Less work in fights: ProfCD no longer checks the cooldowns on every spell cast in combat, it checks once when the fight ends.
+- Safer against hidden ("secret") game values in addon whispers, system lines and the target's name.
 - The logo in the game (header of the windows) is round now, without the dark square corners, so it fits every background colour.
 - Shared settings window (BencepoUI 20): simpler and faster code, no visible change.
 - Shared settings window (BencepoUI 21): the colour boxes of the window look (background and accent colour) open a small colour picker in the addon's look, with 16 presets and a hex field, instead of the game's. The prompt to reload after a style or accent change is a small window in the same look.

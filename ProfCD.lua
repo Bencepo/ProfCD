@@ -617,6 +617,7 @@ local function acceptLink(name)
 end
 
 local function onAddonMessage(prefix, msg, channel, sender)
+	if issecret(prefix) or issecret(msg) or issecret(sender) then return end
 	if prefix ~= PREFIX or channel ~= "WHISPER" or not (db and me) then return end
 	local name = shortName(sender)
 	if not name or name == me.name then return end
@@ -643,10 +644,12 @@ local function onAddonMessage(prefix, msg, channel, sender)
 		peerSeen(name)
 		local seq, i, n, part = msg:match("^D(%d+),(%d+),(%d+):(.*)$")
 		i, n = tonumber(i), tonumber(n)
-		if not (seq and i and n and n <= 20) then return end
+		if not (seq and i and n and i >= 1 and i <= n and n <= 20) then return end
 		local id = name .. seq
 		local box = inbox[id]
-		if not box then box = { got = 0 }; inbox[id] = box end
+		-- whispers arrive in order: part 1 starts afresh, so a record cut off when the other
+		-- account logged out never mixes with the next one under the same number
+		if not box or i == 1 then box = { got = 0 }; inbox[id] = box end
 		if not box[i] then box[i] = part; box.got = box.got + 1 end
 		if box.got < n then return end
 		inbox[id] = nil
@@ -664,7 +667,7 @@ end
 -- server answer "No player named ... is currently playing". Those lines are hidden.
 local notFoundPattern
 local function filterNotFound(_, _, text)
-	if not (notFoundPattern and text) then return false end
+	if not (notFoundPattern and text) or issecret(text) then return false end
 	local n = shortName(text:match(notFoundPattern))
 	local t = n and whispered[n:lower()]
 	if t and GetTime() - t < 10 then
@@ -721,7 +724,8 @@ StaticPopupDialogs["PROFCD_UNLINK"] = {
 local function askLink()
 	local target
 	if UnitIsPlayer("target") and not UnitIsUnit("target", "player") and UnitIsFriend("player", "target") then
-		target = shortName(UnitName("target"))
+		local n = UnitName("target")
+		if not issecret(n) then target = shortName(n) end
 	end
 	StaticPopup_Show("PROFCD_LINK_ASK", nil, nil, target)
 end
@@ -1037,6 +1041,7 @@ local LOGIN_EVENTS = {
 	"PLAYER_LOGOUT", "PLAYER_REGEN_ENABLED", "CHAT_MSG_ADDON",
 }
 
+local combatScan = false
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
@@ -1118,8 +1123,16 @@ events:SetScript("OnEvent", function(self, event, arg1, ...)
 			ensureMacro(macroForce)
 			macroForce = false
 		end
+		if combatScan then
+			combatScan = false
+			queueScan(1)
+		end
 	elseif event == "PLAYER_LOGOUT" then
 		scan()
+	elseif InCombatLockdown() then
+		-- cooldown and bag events fire with every spell in a fight; nothing to craft there,
+		-- so one scan after the fight is enough
+		combatScan = true
 	else
 		queueScan(1)
 	end
