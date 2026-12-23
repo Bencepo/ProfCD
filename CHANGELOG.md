@@ -2,9 +2,16 @@
 
 ## Unreleased
 
-- Second account: a character record that was cut off when the other account logged out no longer spoils the next one, and a broken record part no longer causes a Lua error.
-- Less work in fights: ProfCD no longer checks the cooldowns on every spell cast in combat, it checks once when the fight ends.
-- Safer against hidden ("secret") game values in addon whispers, system lines and the target's name.
+ProfCD 2.0: a new look for the window with foldable sections, a window look of your own, short commands, and fixes for the second account, taint and work in fights.
+
+### New
+
+- Appearance > window look: opacity and background colour of the addon's windows (apply at once; the settings window keeps its own colours and stays solid), the background can be switched off entirely, and an accent colour of your own (applies after a reload), with Reset look.
+- Short command /pc opens the addon (next to the long one).
+- /pcd menu (or /pcd alone) opens the window.
+
+### Look
+
 - The logo in the game (header of the windows) is round now, without the dark square corners, so it fits every background colour.
 - Shared settings window (BencepoUI 20): simpler and faster code, no visible change.
 - Shared settings window (BencepoUI 21): the colour boxes of the window look (background and accent colour) open a small colour picker in the addon's look, with 16 presets and a hex field, instead of the game's. The prompt to reload after a style or accent change is a small window in the same look.
@@ -18,10 +25,6 @@
 - Shared toolkit updated to BencepoUI 29 (choices as dropdown rows in the Edit Mode panel, for SwingCast's strip presets later); no visible change here.
 - Shared toolkit updated to BencepoUI 30 (a confirm dialog in the popup look, for ProfCD's questions later; Edit Mode panels can be redrawn by the addon); no visible change here.
 - Readable without a background: with the window background off, the texts get an outline.
-- Appearance > window look: opacity and background colour of the addon's windows (apply at once; the settings window keeps its own colours and stays solid), the background can be switched off entirely, and an accent colour of your own (applies after a reload), with Reset look.
-- Short command /pc opens the addon (next to the long one).
-- Second account: the hint next to "Link other account" is no longer cut off.
-- Fix: the settings toolkit no longer taints the game's popups and Escape menu (blocked actions such as stopping a cast or opening the spellbook).
 - Settings: the options of a section are centred from top to bottom; with one column also from left to right.
 - Settings: switch labels and slider bars always stay inside their section (smaller font or a second line where needed).
 - Section titles are centred; dropdowns stay inside the window (a long choice uses a smaller font) and show a chevron.
@@ -29,7 +32,15 @@
 - New look of the settings window: the logo large at the top with the name in Cinzel, Report a bug, Ko-fi and the website as round buttons, the main actions as tiles with icons, sections with icons and switches instead of tick boxes.
 - The cooldown list stays on top; the options below are in sections that open and close with a click on their heading (Options, Second account, Appearance), all closed at first. The window is only as tall as the list and the open sections.
 - Colours of the Bencepo logo family (warm black, ProfCD green). Appearance > Style: Logo, Slate (the old blue grey) or Graphite; applies after a reload.
-- /pcd menu (or /pcd alone) opens the window.
+- Simpler code in ProfCD itself: one lookup for older game functions, chat lines through one helper, fewer repeated lines; no visible change.
+
+### Fixes
+
+- Second account: a character record that was cut off when the other account logged out no longer spoils the next one, and a broken record part no longer causes a Lua error.
+- Less work in fights: ProfCD no longer checks the cooldowns on every spell cast in combat, it checks once when the fight ends.
+- Safer against hidden ("secret") game values in addon whispers, system lines and the target's name.
+- Second account: the hint next to "Link other account" is no longer cut off.
+- Fix: the settings toolkit no longer taints the game's popups and Escape menu (blocked actions such as stopping a cast or opening the spellbook).
 
 ## 1.1.2
 
