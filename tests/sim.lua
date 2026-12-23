@@ -45,7 +45,7 @@ local function loose()
 end
 
 local function newClient(name, guid, spells)
-	local c = { name = name, popups = {}, chat = {}, buttons = {} }
+	local c = { name = name, popups = {}, chat = {}, buttons = {}, toasts = {}, sounds = {} }
 	local env = {}
 	local filters = {}
 	local frames = {}
@@ -62,7 +62,8 @@ local function newClient(name, guid, spells)
 		NewTimer = function(d, fn)
 			local tm = { cancelled = false }
 			c.timersMade = (c.timersMade or 0) + 1
-			after(d, function() if not tm.cancelled then fn() end end)
+			-- a logged out client runs no more timers (they share the saved variables)
+			after(d, function() if not tm.cancelled and not c.gone then fn() end end)
 			function tm:Cancel() self.cancelled = true end
 			return tm
 		end,
@@ -106,6 +107,9 @@ local function newClient(name, guid, spells)
 		Coins = function(_, copper) return copper .. "c" end,
 		Confirm = function(_, _, o) c.popups[#c.popups + 1] = { which = o.key, data = o.data, o = o } end,
 		CreateWindow = function() return win end,
+		Toast = function(_, _, o) c.toasts[#c.toasts + 1] = o; return loose() end,
+		ToastAnchor = function(_, o) c.anchor = o end,
+		PlaySound = function(_, pick) c.sounds[#c.sounds + 1] = pick end,
 	}, getmetatable(loose()))
 	env.UnitName = function() return name end
 	env.UnitClass = function() return "Mage", "MAGE" end
@@ -181,6 +185,7 @@ local function newClient(name, guid, spells)
 	end
 	c.logout = function()
 		c.fire("PLAYER_LOGOUT")
+		c.gone = true
 		online[name] = nil
 	end
 	return c
@@ -381,5 +386,82 @@ shopper.counts = { [12363] = 2, [14256] = 4 }
 shopper.fire("BAG_UPDATE_DELAYED"); advance(2)
 check((shop.text.text or ""):find("Nothing to buy", 1, true) ~= nil, "nothing to buy once the mats are there")
 shopper.logout()
+
+-- Ready alert: a toast for every character of this account, one list at login, once per ready time
+local function toastHas(cl, i, what)
+	local t = cl.toasts[i]
+	return t and table.concat(t.lines, "\n"):find(what, 1, true) ~= nil
+end
+local dbR = {}
+local spellsR = { [11480] = 1000 + clock + 600, [11479] = 1000 + clock + 7200 }
+local main = newClient("Mainy", "Player-5000-0000FFF1", spellsR)
+main.login(dbR); advance(10)
+check(main.anchor and main.anchor.addon == "ProfCD" and main.anchor.key == "toastPos", "the toast anchor is registered with its saved position")
+check(#main.toasts == 0, "no toast at login with nothing ready")
+check(dbR.alert == true and dbR.alertSound == "kit:READY_CHECK", "alert on with the Ready check sound at first")
+advance(600)
+check(#main.toasts == 1 and toastHas(main, 1, "Mainy: Transmute: Truesilver"), "a toast when the cooldown is over, without any game event")
+check(main.toasts[1].title == "Cooldown ready" and main.toasts[1].key == nil, "single toast title")
+check(main.sounds[#main.sounds] == "kit:READY_CHECK", "with the chosen sound")
+main.fire("SPELL_UPDATE_COOLDOWN"); advance(2)
+check(#main.toasts == 1, "the scan after it does not repeat the toast")
+-- Gold switched off per craft: no toast for it
+dbR.alertOff.tm11479 = true
+main.logout()
+-- an alt with Mooncloth plays, logs out; its cooldown runs out while Mainy plays
+local spellsA = { [18560] = 1000 + clock + 3000 }
+local alt = newClient("Alty", "Player-5000-0000FFF2", spellsA)
+alt.login(dbR); advance(10); alt.logout()
+main = newClient("Mainy", "Player-5000-0000FFF1", spellsR)
+main.login(dbR); advance(10)
+check(#main.toasts == 0, "nothing new at login")
+advance(3000)
+check(#main.toasts == 1 and toastHas(main, 1, "Alty") and toastHas(main, 1, "Mooncloth"), "a toast for the alt's cooldown while Mainy plays")
+advance(4200)
+check(#main.toasts == 1, "no toast for a craft switched off")
+main.logout()
+-- offline: both run out (Gold back on); at login one toast lists them
+dbR.alertOff.tm11479 = nil
+alt = newClient("Alty", "Player-5000-0000FFF2", { [18560] = 1000 + clock + 100 })
+alt.login(dbR); advance(10); alt.logout()
+main = newClient("Mainy", "Player-5000-0000FFF1", { [11480] = 1000 + clock + 100 })
+main.login(dbR); advance(10); main.logout()
+advance(500)
+local third = newClient("Thirdy", "Player-5000-0000FFF3", {})
+third.login(dbR); advance(10)
+check(#third.toasts == 1 and third.toasts[1].title == "Ready while you were away" and third.toasts[1].key == "away",
+	"one toast at login for what became ready while away")
+check(toastHas(third, 1, "Alty") and toastHas(third, 1, "Mooncloth") and toastHas(third, 1, "Mainy") and toastHas(third, 1, "Truesilver"),
+	"it lists both characters")
+check(#third.toasts[1].lines == 2, "and nothing else (" .. table.concat(third.toasts[1].lines, "; ") .. ")")
+check(#third.sounds == 1, "with one sound")
+third.logout()
+third = newClient("Thirdy", "Player-5000-0000FFF3", {})
+third.login(dbR); advance(10)
+check(#third.toasts == 0, "not again at the next login")
+third.logout()
+-- alert off: nothing, and no backlog when it is switched on again
+alt = newClient("Alty", "Player-5000-0000FFF2", { [18560] = 1000 + clock + 100 })
+alt.login(dbR); advance(10); alt.logout()
+dbR.alert = false
+advance(500)
+third = newClient("Thirdy", "Player-5000-0000FFF3", {})
+third.login(dbR); advance(10)
+check(#third.toasts == 0, "no toast with the alert off")
+dbR.alert = true
+third.logout(); third = newClient("Thirdy", "Player-5000-0000FFF3", {})
+third.login(dbR); advance(10)
+check(#third.toasts == 0, "no backlog after switching it on again")
+third.logout()
+-- own cooldown over while offline: listed at this character's own login, before the scan resets it
+main = newClient("Mainy", "Player-5000-0000FFF1", { [11480] = 1000 + clock + 100 })
+main.login(dbR); advance(10); main.logout()
+advance(500)
+main = newClient("Mainy", "Player-5000-0000FFF1", { [11480] = 0 })
+main.login(dbR); advance(10)
+check(#main.toasts == 1 and main.toasts[1].key == "away" and toastHas(main, 1, "Mainy: Transmute: Truesilver"),
+	"own cooldown ready while away in the login toast")
+check(dbR.chars["Player-5000-0000FFF1"].cds.tm11480 == 0, "and then shown as ready")
+main.logout()
 
 print("all passed")

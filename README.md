@@ -11,6 +11,8 @@
 - **Forever cooldowns.** Every transmute on its own cooldown (Arcanite, Truesilver, Gold, the elemental ones), plus Mooncloth and the Salt Shaker.
 - **Recipes from the game.** Reagents are read from the profession window, so recipe changes show up on their own.
 - **Alts included.** Other characters show as of their last login.
+- **Ready alert.** A message on screen with a sound when a cooldown of one of your characters is ready, and at login one list of what became ready while you were away. Sound and crafts to your choice, the message moves in Edit Mode.
+- **Shopping list.** What to buy for one craft of each recipe that lacks mats, with prices from VendorFloor or Auctionator and the profit after the auction house cut.
 - **Two accounts at once.** Playing a second account at the same time? Link them once and each sees the cooldowns and mats of the other account's characters.
 - **Macro instead of a button.** Turn the minimap button off and ProfCD creates a macro: one click opens the window, the next closes it.
 
