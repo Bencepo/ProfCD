@@ -31,9 +31,11 @@ local DEFAULTS = {
 -- Truesilver 1 hour, Arcanite its own), so each recipe is an entry of its own.
 -- icon: item id whose icon is shown. item: cooldown of an item instead of a spell.
 -- reagents: { itemID, count } pairs, overwritten by what the profession window says.
-local function transmute(id, label, icon, reagents)
+-- result: { itemID, count } the craft makes (for the profit in the shopping list), likewise.
+-- A transmute makes one of the item whose icon it shows, unless made says otherwise.
+local function transmute(id, label, icon, reagents, made)
 	return { key = "tm" .. id, label = "Transmute: " .. label, icon = icon,
-		recipes = { { id = id, label = label, reagents = reagents } } }
+		recipes = { { id = id, label = label, reagents = reagents, result = { icon, made or 1 } } } }
 end
 
 local TRACKED = {
@@ -48,12 +50,12 @@ local TRACKED = {
 	transmute(17564, "Water to Undeath", 12808, { { 7080, 1 } }),
 	transmute(17565, "Life to Earth", 7076, { { 12803, 1 } }),
 	transmute(17566, "Earth to Life", 12803, { { 7076, 1 } }),
-	transmute(25146, "Elemental Fire", 7068, { { 7077, 1 } }),
+	transmute(25146, "Elemental Fire", 7068, { { 7077, 1 } }, 3),
 	{ key = "mooncloth", label = "Mooncloth", icon = 14342, recipes = {
-		{ id = 18560, label = "Mooncloth", reagents = { { 14256, 2 } } },
+		{ id = 18560, label = "Mooncloth", reagents = { { 14256, 2 } }, result = { 14342, 1 } },
 	} },
 	{ key = "saltshaker", label = "Salt Shaker", icon = 15846, item = 15846, spell = 19566, recipes = {
-		{ id = "salt", label = "Refined Deeprock Salt", reagents = { { 8150, 1 } } },
+		{ id = "salt", label = "Refined Deeprock Salt", reagents = { { 8150, 1 } }, result = { 15409, 1 } },
 	} },
 }
 
@@ -76,7 +78,7 @@ for _, cd in ipairs(TRACKED) do
 end
 
 local db, me, myRealm, myServer, win, scrollFrame, scrollChild, LDBIcon
-local readyTimer, queueScan, queuePush, linkStatus, unlinkButton
+local readyTimer, queueScan, queuePush, linkStatus, unlinkButton, shopSec, shopText
 
 ---------------------------------------------------------------- helpers
 -- Older API functions, used only where the C_ namespaces are missing (looked up by name,
@@ -181,6 +183,10 @@ end
 
 local function reagentsOf(r)
 	return (type(r.id) == "number" and db.reagents[r.id]) or r.reagents
+end
+
+local function resultOf(r)
+	return (type(r.id) == "number" and db.results[r.id]) or r.result
 end
 
 local function fmt(readyAt)
@@ -414,6 +420,11 @@ local function learnReagents()
 				if item and need and need > 0 then list[#list + 1] = { item, need } end
 			end
 			if #list > 0 then db.reagents[id] = list end
+			-- what it makes (for the profit in the shopping list)
+			local il = GetTradeSkillItemLink and GetTradeSkillItemLink(i)
+			local item = il and tonumber(il:match("item:(%d+)"))
+			local made = GetTradeSkillNumMade and GetTradeSkillNumMade(i)
+			if item then db.results[id] = { item, (made and made > 0) and made or 1 } end
 		end
 	end
 end
@@ -832,6 +843,105 @@ local function placeRow(i, y, kind, icon, label, timeTxt, status, other)
 	return y - (kind == "char" and 22 or 18)
 end
 
+---------------------------------------------------------------- shopping list
+-- Prices, read only: VendorFloor's usual price (median of its daily prices, VendorFloorDB),
+-- else Auctionator's latest price. Both addons are optional; any other data layout gives no price.
+local AH_CUT = 0.95 -- the auction house keeps 5% of a sale
+local priceBuf = {}
+
+local function vendorFloorPrice(id)
+	local vf = _G["VendorFloorDB"]
+	local h = type(vf) == "table" and type(vf.prices) == "table" and vf.prices[id .. ":0:0:0"]
+	if type(h) ~= "table" then return nil end
+	wipe(priceBuf)
+	for _, v in pairs(h) do
+		if type(v) == "number" and v > 0 and v < huge then priceBuf[#priceBuf + 1] = v end
+	end
+	local n = #priceBuf
+	if n == 0 then return nil end
+	tsort(priceBuf)
+	if n % 2 == 1 then return priceBuf[(n + 1) / 2] end
+	return (priceBuf[n / 2] + priceBuf[n / 2 + 1]) / 2
+end
+
+local function auctionatorPrice(id)
+	local A = _G["Auctionator"]
+	local api = type(A) == "table" and type(A.API) == "table" and A.API.v1
+	if type(api) ~= "table" or type(api.GetAuctionPriceByItemID) ~= "function" then return nil end
+	local ok, p = pcall(api.GetAuctionPriceByItemID, ADDON, id)
+	if ok and type(p) == "number" and p > 0 and p < huge then return p end
+	return nil
+end
+
+local function priceOf(id) return vendorFloorPrice(id) or auctionatorPrice(id) end
+
+local MUTED = "|cff8d97a5"
+
+-- One recipe of one character: what to buy (text parts), their cost, how many lack a price,
+-- and the profit of a craft (nil when a price is missing).
+local function shoppingFor(c, r, coins)
+	local buy, cost, unpriced = {}, 0, 0
+	---@type number|nil
+	local matCost = 0 -- all mats of one craft; nil once a price is missing
+	for _, rg in ipairs(reagentsOf(r)) do
+		local id, need = rg[1], rg[2]
+		local m = c.mats[id]
+		local p, short = priceOf(id), need - (m and m[2] or 0)
+		matCost = matCost and p and matCost + p * need
+		if short > 0 then
+			buy[#buy + 1] = short .. "x " .. itemName(id) .. " " .. (p and coins(p * short) or (MUTED .. "no price|r"))
+			if p then cost = cost + p * short else unpriced = unpriced + 1 end
+		end
+	end
+	local res = resultOf(r)
+	local rp = res and priceOf(res[1])
+	local profit = rp and matCost and floor(rp * res[2] * AH_CUT - matCost + 0.5)
+	return buy, cost, unpriced, profit
+end
+
+-- What to buy for one craft of each known recipe whose mats are missing (bags + bank), per
+-- character of this account (not the linked one's), with the cost, the profit of a craft
+-- (result after the cut minus all its mats) where every price is known, and the total.
+local function shoppingText(coins)
+	local out, total, unpriced = {}, 0, 0
+	for _, c in ipairs(charList(db.showAlts)) do
+		local named = false
+		for _, cd in ipairs(TRACKED) do
+			for _, r in ipairs(cd.recipes) do
+				if not c.linked and c.known[r.id] then
+					local buy, cost, nop, profit = shoppingFor(c, r, coins)
+					if #buy > 0 then
+						if not named then out[#out + 1] = nameOf(c); named = true end
+						total, unpriced = total + cost, unpriced + nop
+						local line = "   " .. cd.label .. ": " .. tconcat(buy, ", ")
+						if profit then
+							line = line .. MUTED .. ", profit|r " .. (profit < 0 and "|cffff6060" or "|cff60ff60") .. coins(profit) .. "|r"
+						end
+						out[#out + 1] = line
+					end
+				end
+			end
+		end
+	end
+	if #out == 0 then return MUTED .. "Nothing to buy: every known craft has its mats in the bags or the bank.|r" end
+	local sum = "Total: " .. coins(total)
+	if unpriced > 0 then sum = sum .. MUTED .. " (" .. unpriced .. " without a price)|r" end
+	out[#out + 1] = sum
+	return tconcat(out, "\n")
+end
+
+-- Fills the section while it is open; returns true when its height changed.
+local function updateShopping()
+	if not (shopSec and shopSec.open) then return false end
+	local UI = LibStub("BencepoUI-1.0")
+	shopText:SetText(MUTED .. "Mats for one craft each, prices from VendorFloor or Auctionator.|r\n\n"
+		.. shoppingText(function(copper) return UI:Coins(copper) end))
+	local h = floor((shopText:GetStringHeight() or 0) + 20)
+	if h == shopSec.h then return false end
+	shopSec.h = h
+	return true
+end
+
 drawWindow = function()
 	if not (win and win:IsShown()) then return end
 	local i, y = 0, 0
@@ -867,6 +977,7 @@ drawWindow = function()
 	local box = win.banner
 	box.h = viewH + 12
 	box:SetHeight(box.h)
+	updateShopping()
 	win:Relayout()
 end
 
@@ -925,7 +1036,15 @@ local function buildWindow()
 	scrollFrame:SetScrollChild(scrollChild)
 
 	-- collapsible sections, all closed at first
-	local sec = win:Section("options", "Options", 32, "gear")
+	-- shopping list: closed at first like the others, filled while open
+	local sec = win:Section("shopping", "Shopping list", 40, "basket")
+	shopSec = sec
+	shopText = sec:Text(16, -10, "", 520)
+	shopText:SetTextColor(win.T.text[1], win.T.text[2], win.T.text[3])
+	shopText:SetSpacing(2)
+	win:OnRefresh(function() if updateShopping() then win:Relayout() end end)
+
+	sec = win:Section("options", "Options", 32, "gear")
 	sec:Check(16, -8, "Minimap button", 'Show the ProfCD button at the minimap. Turned off, a macro "ProfCD" is made for you: one click opens this window, the next closes it. /pcd works too.',
 		function() return db.showMinimap end, function(v) db.showMinimap = v; applyMinimap(true) end)
 	sec:Check(170, -8, "Show other characters", "Cooldowns and mats of your other characters, as of their last login.",
@@ -1039,7 +1158,7 @@ events:SetScript("OnEvent", function(self, event, arg1, ...)
 		for k, v in pairs(DEFAULTS) do
 			if db[k] == nil then db[k] = v end
 		end
-		for _, k in ipairs({ "chars", "reagents", "minimap", "peers" }) do db[k] = db[k] or {} end
+		for _, k in ipairs({ "chars", "reagents", "results", "minimap", "peers" }) do db[k] = db[k] or {} end
 	elseif event == "PLAYER_LOGIN" then
 		self:UnregisterEvent("PLAYER_LOGIN")
 		myRealm = GetRealmName()

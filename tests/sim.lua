@@ -82,9 +82,28 @@ local function newClient(name, guid, spells)
 	env.SlashCmdList = {}
 	env.UnitIsPlayer = function() return false end
 	-- BencepoUI: the questions (UI:Confirm) and the window's buttons are recorded
-	local sec = setmetatable({ Button = function(_, label, _, fn) c.buttons[label] = fn; return loose() end }, getmetatable(loose()))
-	local win = setmetatable({ Section = function() return sec end }, getmetatable(loose()))
+	-- sections by key (closed until a test opens one), their first text recorded
+	c.sections = {}
+	local function newSection(key)
+		local sec = setmetatable({ open = false, h = 0 }, getmetatable(loose()))
+		sec.Button = function(_, label, _, fn) c.buttons[label] = fn; return loose() end
+		sec.Text = function()
+			local fs = setmetatable({}, getmetatable(loose()))
+			fs.SetText = function(self, t) self.text = t end
+			fs.GetStringHeight = function() return 120 end
+			if rawget(sec, "text") == nil then sec.text = fs end
+			return fs
+		end
+		c.sections[key] = sec
+		return sec
+	end
+	local win = setmetatable({
+		Section = function(_, key, _, h) local sec = newSection(key); sec.h = h; return sec end,
+		IsShown = function() return c.winShown end,
+		OnRefresh = function(_, fn) c.refresh = fn end,
+	}, getmetatable(loose()))
 	local UI = setmetatable({
+		Coins = function(_, copper) return copper .. "c" end,
 		Confirm = function(_, _, o) c.popups[#c.popups + 1] = { which = o.key, data = o.data, o = o } end,
 		CreateWindow = function() return win end,
 	}, getmetatable(loose()))
@@ -101,6 +120,7 @@ local function newClient(name, guid, spells)
 		return { startTime = readyAt - 3600, duration = 3600 }
 	end }
 	env.C_Item = { GetItemCount = function(id, bank)
+		if c.counts and c.counts[id] then return c.counts[id] end
 		if id == 15846 then
 			local n = c.shakerBags or 0
 			if bank and c.clientBankOpen then n = n + (c.shakerBank or 0) end
@@ -329,5 +349,37 @@ notee.fire("SPELL_UPDATE_COOLDOWN"); advance(2)
 advance(7200)
 check(not noticeSaid("Gold is ready"), "no notice with the chat notice off")
 notee.logout()
+
+-- Shopping list: missing mats for one craft, prices from VendorFloor, else Auctionator, profit after the cut
+local shopper = newClient("Shopper", "Player-5000-0000EEEE", { [17187] = 0, [18560] = 0 })
+shopper.counts = { [12363] = 0, [14256] = 1 } -- no Arcane Crystal, one of two Felcloth
+shopper.env.VendorFloorDB = { prices = {
+	["12363:0:0:0"] = { [20000] = 1000, [20001] = 1200, [20002] = 1100 }, -- median 1100
+	["12359:0:0:0"] = { [20000] = 300 },
+	["12360:0:0:0"] = "broken", -- any other layout: no price from VendorFloor
+} }
+shopper.env.Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(caller, id)
+	assert(caller == "ProfCD", "caller id")
+	if id == 12360 then return 50000 end
+	if id == 14256 then error("Auctionator failed") end
+end } } }
+shopper.login({}); advance(10)
+shopper.env.SlashCmdList.PROFCD("")
+local shop = shopper.sections.shopping
+check(shop and shop.text and rawget(shop.text, "text") == nil, "the shopping list stays empty while its section is closed")
+shop.open, shopper.winShown = true, true
+shopper.refresh()
+local txt = shop.text.text or ""
+check(txt:find("Transmute: Arcanite: 1x Arcane Crystal 1100c", 1, true) ~= nil, "Arcane Crystal to buy at VendorFloor's median price")
+-- 50000 * 0.95 - (300 + 1100) = 46100
+check(txt:find("profit|r |cff60ff6046100c", 1, true) ~= nil, "profit after the 5% cut from the Auctionator price of the bar")
+check(txt:find("Mooncloth: 1x Felcloth |cff8d97a5no price", 1, true) ~= nil, "a failing price source shows no price")
+check(not txt:find("Mooncloth: 1x Felcloth [^\n]*profit"), "no profit without all prices")
+check(txt:find("Total: 1100c|cff8d97a5 (1 without a price)", 1, true) ~= nil, "total and the count without a price")
+check(shop.h == 140, "the section grows with its text (" .. tostring(shop.h) .. ")")
+shopper.counts = { [12363] = 2, [14256] = 4 }
+shopper.fire("BAG_UPDATE_DELAYED"); advance(2)
+check((shop.text.text or ""):find("Nothing to buy", 1, true) ~= nil, "nothing to buy once the mats are there")
+shopper.logout()
 
 print("all passed")
