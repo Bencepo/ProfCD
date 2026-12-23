@@ -9,8 +9,6 @@
     ".github"
   ],
   "diagnostics.globals": [
-    "ACCEPT",
-    "CANCEL",
     "ChatFrame_AddMessageEventFilter",
     "DECLINE",
     "ERR_CHAT_PLAYER_NOT_FOUND_S",
@@ -24,8 +22,6 @@
     "NO",
     "RAID_CLASS_COLORS",
     "SlashCmdList",
-    "StaticPopup_Show",
-    "StaticPopupDialogs",
     "YES"
   ]
 }

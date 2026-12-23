@@ -248,6 +248,16 @@ local announced = {}
 local loginReadyDone = false
 local function say(msg) print(ACCENT_HEX .. "ProfCD:|r " .. msg) end
 
+-- Questions in ProfCD's look (BencepoUI's own popup, not the game's StaticPopupDialogs).
+-- The key works like a popup name: a second question with the same key takes its place.
+local function confirm(o)
+	local UI = LibStub("BencepoUI-1.0")
+	-- before the window exists: colours of the logo family with ProfCD's green, the player's style on top
+	local T = win and win.T or UI:ApplyStyle({ accent = ACCENT }, db.style, UI:Look(db))
+	o.title = "ProfCD"
+	return UI:Confirm(T, o)
+end
+
 local function announceList(ready)
 	if ready and #ready > 0 then
 		say(tconcat(ready, ", ") .. (#ready > 1 and " are" or " is") .. " ready.")
@@ -615,7 +625,10 @@ local function onAddonMessage(prefix, msg, channel, sender)
 	local kind = msg:sub(1, 1)
 	if kind == "L" then
 		if isPeer(name) then peerOnline[name] = nil; peerSeen(name)
-		else StaticPopup_Show("PROFCD_LINK", name, nil, name) end
+		else
+			confirm({ key = "link", args = { name }, data = name, cancel = DECLINE, onAccept = acceptLink,
+				text = "%s asks to link ProfCD with this account. While both accounts are played, each sees the cooldowns and mats of the other. Only accept for your own other account." })
+		end
 		return
 	elseif kind == "A" then
 		if not pendingLink[name:lower()] then return end
@@ -675,48 +688,14 @@ local function initLink()
 	end
 end
 
----@param p table
-local function popupEditBox(p)
-	return (p.GetEditBox and p:GetEditBox()) or p.editBox or p.EditBox or _G[p:GetName() .. "EditBox"]
-end
-
-StaticPopupDialogs["PROFCD_LINK_ASK"] = {
-	text = "Link with your other account: name of the character played there (on this realm, same faction).",
-	button1 = ACCEPT, button2 = CANCEL, hasEditBox = true, timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-	OnShow = function(self, data)
-		local eb = popupEditBox(self)
-		eb:SetText(data or "")
-		eb:HighlightText()
-		eb:SetFocus()
-	end,
-	OnAccept = function(self) requestLink(popupEditBox(self):GetText()) end,
-	EditBoxOnEnterPressed = function(self)
-		local p = self:GetParent()
-		requestLink(self:GetText())
-		p:Hide()
-	end,
-	EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
-}
-
-StaticPopupDialogs["PROFCD_LINK"] = {
-	text = "%s asks to link ProfCD with this account. While both accounts are played, each sees the cooldowns and mats of the other. Only accept for your own other account.",
-	button1 = ACCEPT, button2 = DECLINE, timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-	OnAccept = function(_, name) acceptLink(name) end,
-}
-
-StaticPopupDialogs["PROFCD_UNLINK"] = {
-	text = "Unlink the other account? Its characters leave ProfCD on both accounts.",
-	button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-	OnAccept = function() unlinkAll() end,
-}
-
 local function askLink()
 	local target
 	if UnitIsPlayer("target") and not UnitIsUnit("target", "player") and UnitIsFriend("player", "target") then
 		local n = UnitName("target")
 		if not issecret(n) then target = shortName(n) end
 	end
-	StaticPopup_Show("PROFCD_LINK_ASK", nil, nil, target)
+	confirm({ key = "linkAsk", edit = { default = target }, onAccept = function(_, name) requestLink(name) end,
+		text = "Link with your other account: name of the character played there (on this realm, same faction)." })
 end
 
 ---------------------------------------------------------------- tooltip
@@ -755,11 +734,6 @@ local function forgetChar(c)
 	end
 	drawWindow()
 end
-StaticPopupDialogs["PROFCD_FORGET"] = {
-	text = "Forget %s? Its cooldowns and mats leave ProfCD until it logs in again.",
-	button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-	OnAccept = function(_, c) forgetChar(c) end,
-}
 
 local function getRow(i)
 	if rows[i] then return rows[i] end
@@ -796,7 +770,10 @@ local function getRow(i)
 		GameTooltip:Hide()
 	end)
 	r.forget:SetScript("OnClick", function(self)
-		if self.c then StaticPopup_Show("PROFCD_FORGET", self.c.name, nil, self.c) end
+		if self.c then
+			confirm({ key = "forget", args = { self.c.name }, data = self.c, accept = YES, cancel = NO, onAccept = forgetChar,
+				text = "Forget %s? Its cooldowns and mats leave ProfCD until it logs in again." })
+		end
 	end)
 	r.forget:Hide()
 	rows[i] = r
@@ -947,7 +924,10 @@ local function buildWindow()
 		"Play two accounts at the same time? Link them once and each sees the cooldowns and mats of the other's characters while both are online. Target a character of the other account first to fill in its name.")
 	link:SetPoint("TOPLEFT", 16, -8)
 	linkStatus = sec:Text(166, -14, "", 398)
-	unlinkButton = sec:Button("Unlink", 70, function() StaticPopup_Show("PROFCD_UNLINK") end,
+	unlinkButton = sec:Button("Unlink", 70, function()
+		confirm({ key = "unlink", accept = YES, cancel = NO, onAccept = unlinkAll,
+			text = "Unlink the other account? Its characters leave ProfCD on both accounts." })
+	end,
 		"Removes the link and the characters of the other account, on both accounts.")
 	unlinkButton:SetPoint("TOPRIGHT", -16, -8)
 	updateLinkStatus()

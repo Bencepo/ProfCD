@@ -12,6 +12,7 @@ ProfCD 2.0: a new look for the window with foldable sections, a window look of y
 
 ### Look
 
+- The questions of ProfCD (link the other account, the link request on the other account, Unlink, forget a character) are small windows in ProfCD's look instead of the game's popups, so they no longer touch the game's popup frames.
 - The logo in the game (header of the windows) is round now, without the dark square corners, so it fits every background colour.
 - Shared settings window (BencepoUI 20): simpler and faster code, no visible change.
 - Shared settings window (BencepoUI 21): the colour boxes of the window look (background and accent colour) open a small colour picker in the addon's look, with 16 presets and a hex field, instead of the game's. The prompt to reload after a style or accent change is a small window in the same look.
