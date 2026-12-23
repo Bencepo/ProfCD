@@ -76,7 +76,7 @@ for _, cd in ipairs(TRACKED) do
 end
 
 local db, me, myRealm, myServer, win, scrollFrame, scrollChild, LDBIcon
-local readyTicker, queueScan, queuePush, linkStatus, unlinkButton
+local readyTimer, queueScan, queuePush, linkStatus, unlinkButton
 
 ---------------------------------------------------------------- helpers
 -- Older API functions, used only where the C_ namespaces are missing (looked up by name,
@@ -280,16 +280,29 @@ local function checkReady(login)
 	announceList(ready)
 end
 
-local function onReadyTick() checkReady(false) end
+-- One timer to the next ready time of this character, no polling. Set again after every
+-- scan (a craft starts a cooldown) and when the chat notice is switched.
+local timerAt -- when the timer fires
+local scheduleReady
+local function onReadyTimer()
+	readyTimer, timerAt = nil, nil
+	checkReady(false)
+	scheduleReady()
+end
 
-local function syncNotifyTicker()
-	if not loginReadyDone then return end
-	if db and db.notify then
-		if not readyTicker then readyTicker = C_Timer.NewTicker(20, onReadyTick) end
-	elseif readyTicker then
-		readyTicker:Cancel()
-		readyTicker = nil
+scheduleReady = function()
+	local nextAt
+	if loginReadyDone and db and db.notify then
+		local now = time()
+		for _, ra in pairs(me.cds) do
+			if ra > now and (not nextAt or ra < nextAt) then nextAt = ra end
+		end
 	end
+	if nextAt == timerAt then return end
+	if readyTimer then readyTimer:Cancel() end
+	readyTimer, timerAt = nil, nextAt
+	-- a second late: time() counts whole seconds, the cooldown must be over when it fires
+	if nextAt then readyTimer = C_Timer.NewTimer(nextAt - time() + 1, onReadyTimer) end
 end
 
 ---------------------------------------------------------------- scanning
@@ -381,6 +394,7 @@ local function scan(force)
 	end
 	me.seen = now
 	announceList(justReady)
+	scheduleReady()
 	drawWindow()
 	queuePush()
 end
@@ -917,7 +931,7 @@ local function buildWindow()
 	sec:Check(170, -8, "Show other characters", "Cooldowns and mats of your other characters, as of their last login.",
 		function() return db.showAlts end, function(v) db.showAlts = v; drawWindow() end)
 	sec:Check(380, -8, "Chat notice when ready", "A line in the chat when a cooldown of this character is ready.",
-		function() return db.notify end, function(v) db.notify = v; syncNotifyTicker() end)
+		function() return db.notify end, function(v) db.notify = v; scheduleReady() end)
 
 	sec = win:Section("link", "Second account", 36, "link")
 	local link = sec:Button("Link other account", 140, askLink,
@@ -1067,7 +1081,7 @@ events:SetScript("OnEvent", function(self, event, arg1, ...)
 				scan(true)
 				loginReadyDone = true
 				checkReady(true)
-				syncNotifyTicker()
+				scheduleReady()
 				sayHello()
 			end)
 		else
