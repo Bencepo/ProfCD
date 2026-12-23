@@ -170,6 +170,16 @@ check(dbA.chars["Player-5000-0000BBBB"].cds.tm11479 > 0, "A sees Bob's Gold tran
 check(dbA.chars["Player-5000-0000BBBB"].mats[3575][2] == 2, "mats come along")
 check(dbA.chars["Player-5000-0000AAAA"].linked == nil, "own character stays unlinked")
 
+-- broken record parts: out of range parts are dropped without a Lua error, and a part 1 left over
+-- from a transfer cut off at logout does not spoil the next record under the same number
+local function fromBob(msg) alchy.fire("CHAT_MSG_ADDON", "ProfCD", msg, "WHISPER", "Bob-Forever") end
+fromBob("D90,5,2:xx"); fromBob("D90,6,2:yy"); fromBob("D90,0,2:zz")
+check(true, "out of range record parts cause no error")
+local rec = "1^Player-5000-0000BBBD^Bobtwo^Forever^MAGE^5000^1700000100^tm11479=0^11479^"
+fromBob("D91,1,2:stale")
+fromBob("D91,1,2:" .. rec:sub(1, 20)); fromBob("D91,2,2:" .. rec:sub(21))
+check(dbA.chars["Player-5000-0000BBBD"] and dbA.chars["Player-5000-0000BBBD"].name == "Bobtwo", "a new part 1 replaces a stale one")
+
 -- live update: Bob's Gold cooldown ends while both play
 local before = dbA.chars["Player-5000-0000BBBB"].cds.tm11479
 advance(1900)
@@ -202,9 +212,14 @@ lw.shakerBags = 1
 lw.login(dbS); advance(10)
 check(dbS.chars["Player-5000-0000CCCC"].cds.saltshaker == 0, "Salt Shaker starts Ready when in bags")
 
--- Use Salt Shaker (triggers BAG_UPDATE_COOLDOWN only)
+-- Use Salt Shaker (triggers BAG_UPDATE_COOLDOWN only); in a fight the scan waits for its end
+lw.env.InCombatLockdown = function() return lw.inCombat end
+lw.inCombat = true
 lw.shakerReadyAt = lw.env.GetTime() + 255600
 lw.fire("BAG_UPDATE_COOLDOWN"); advance(2)
+check(dbS.chars["Player-5000-0000CCCC"].cds.saltshaker == 0, "no scan on cooldown events in combat")
+lw.inCombat = false
+lw.fire("PLAYER_REGEN_ENABLED"); advance(2)
 local savedCD = dbS.chars["Player-5000-0000CCCC"].cds.saltshaker
 check(savedCD and savedCD > lw.env.time() + 250000, "BAG_UPDATE_COOLDOWN records 71h Salt Shaker cooldown")
 
