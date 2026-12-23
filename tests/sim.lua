@@ -59,6 +59,13 @@ local function newClient(name, guid, spells)
 	env.print = function(...) c.chat[#c.chat + 1] = table.concat({ ... }, " ") end
 	env.C_Timer = {
 		After = after,
+		NewTimer = function(d, fn)
+			local tm = { cancelled = false }
+			c.timersMade = (c.timersMade or 0) + 1
+			after(d, function() if not tm.cancelled then fn() end end)
+			function tm:Cancel() self.cancelled = true end
+			return tm
+		end,
 		NewTicker = function(d, fn)
 			local tk = { cancelled = false }
 			local function loop() if not tk.cancelled then fn(); after(d, loop) end end
@@ -300,5 +307,27 @@ end
 check(readySaid, "login ready notice fires when banked Salt Shaker cooldown finishes offline")
 check(dbS.chars["Player-5000-0000CCCC"].cds.saltshaker ~= nil, "banked Salt Shaker entry stays tracked when ready")
 lw.logout()
+
+-- Ready notice: one timer to the next ready time, no polling
+local spellsN = { [11480] = 1000 + clock + 600, [11479] = 1000 + clock + 7200 }
+local notee = newClient("Notee", "Player-5000-0000DDDD", spellsN)
+notee.login({}); advance(10)
+local function noticeSaid(what)
+	for _, line in ipairs(notee.chat) do if line:find(what, 1, true) then return true end end
+	return false
+end
+check(notee.timersMade == 1, "one timer to the next ready time (" .. tostring(notee.timersMade) .. ")")
+advance(580)
+check(not noticeSaid("Truesilver is ready"), "no notice before the cooldown is over")
+advance(15)
+check(noticeSaid("Truesilver is ready"), "notice when the cooldown is over, without any game event")
+check(notee.timersMade == 2, "then one timer to the next cooldown")
+notee.fire("SPELL_UPDATE_COOLDOWN"); advance(2)
+check(notee.timersMade == 2, "a scan with the same next time keeps the timer")
+notee.env.ProfCDDB.notify = false
+notee.fire("SPELL_UPDATE_COOLDOWN"); advance(2)
+advance(7200)
+check(not noticeSaid("Gold is ready"), "no notice with the chat notice off")
+notee.logout()
 
 print("all passed")
