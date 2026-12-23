@@ -33,8 +33,19 @@ local function anyObj()
 	end })
 end
 
+-- Accepts any field and any call: stands in for the window and its widgets.
+local function loose()
+	return setmetatable({}, {
+		__index = function(t, k)
+			if k == "IsShown" then return function() return false end end
+			local v = loose(); rawset(t, k, v); return v
+		end,
+		__call = function() return loose() end,
+	})
+end
+
 local function newClient(name, guid, spells)
-	local c = { name = name, popups = {}, chat = {} }
+	local c = { name = name, popups = {}, chat = {}, buttons = {} }
 	local env = {}
 	local filters = {}
 	local frames = {}
@@ -61,9 +72,15 @@ local function newClient(name, guid, spells)
 		frames[#frames + 1] = f
 		return f
 	end
-	env.StaticPopupDialogs = {}
 	env.SlashCmdList = {}
-	env.StaticPopup_Show = function(which, a1, a2, data) c.popups[#c.popups + 1] = { which = which, data = data } end
+	env.UnitIsPlayer = function() return false end
+	-- BencepoUI: the questions (UI:Confirm) and the window's buttons are recorded
+	local sec = setmetatable({ Button = function(_, label, _, fn) c.buttons[label] = fn; return loose() end }, getmetatable(loose()))
+	local win = setmetatable({ Section = function() return sec end }, getmetatable(loose()))
+	local UI = setmetatable({
+		Confirm = function(_, _, o) c.popups[#c.popups + 1] = { which = o.key, data = o.data, o = o } end,
+		CreateWindow = function() return win end,
+	}, getmetatable(loose()))
 	env.UnitName = function() return name end
 	env.UnitClass = function() return "Mage", "MAGE" end
 	env.UnitGUID = function() return guid end
@@ -115,7 +132,13 @@ local function newClient(name, guid, spells)
 		end,
 	}
 	env.InCombatLockdown = function() return false end
-	env.LibStub = function() return nil end
+	env.LibStub = function(lib) if lib == "BencepoUI-1.0" then return UI end end
+	-- answer the last question: accept (with the edit box text) or not
+	c.answer = function(text)
+		local q = table.remove(c.popups)
+		if q.o.onAccept then q.o.onAccept(q.data, text) end
+		return q
+	end
 	env.GetMacroIndexByName = function() return 1 end
 	local chunk = assert(loadfile(SRC))
 	setfenv(chunk, env)
@@ -154,11 +177,14 @@ check(count(dbA.chars) == 2 and count(dbB.chars) == 2, "each account knows its o
 check(#alchy.chat == 0 or not alchy.chat[1]:find("SYSTEM"), "no hello whispers before linking")
 
 -- Alchy links Bob
-local ask = alchy.env.StaticPopupDialogs.PROFCD_LINK_ASK
-ask.OnAccept({ editBox = { GetText = function() return "Bob" end }, GetName = function() return "x" end })
+alchy.env.SlashCmdList.PROFCD("")
+alchy.buttons["Link other account"]()
+check(alchy.popups[1] and alchy.popups[1].which == "linkAsk" and alchy.popups[1].o.edit, "Alchy gets the name question with an edit box")
+alchy.answer("Bob")
 advance(1)
-check(bob.popups[1] and bob.popups[1].which == "PROFCD_LINK" and bob.popups[1].data == "Alchy", "Bob gets the link question")
-bob.env.StaticPopupDialogs.PROFCD_LINK.OnAccept(nil, "Alchy")
+check(bob.popups[1] and bob.popups[1].which == "link" and bob.popups[1].data == "Alchy"
+	and bob.popups[1].o.args[1] == "Alchy", "Bob gets the link question")
+bob.answer()
 advance(30)
 check(count(dbA.chars) == 4, "account A now shows 4 characters (got " .. count(dbA.chars) .. ")")
 check(count(dbB.chars) == 4, "account B now shows 4 characters (got " .. count(dbB.chars) .. ")")
@@ -199,7 +225,10 @@ check(dbA.chars["Player-5000-0000BBBC"].seen > dbA.chars["Player-5000-0000BBBB"]
 check(tailor.env.ProfCDDB == dbA, "")
 
 -- unlink from B
-bobalt.env.StaticPopupDialogs.PROFCD_UNLINK.OnAccept()
+bobalt.env.SlashCmdList.PROFCD("")
+bobalt.buttons["Unlink"]()
+check(bobalt.popups[1] and bobalt.popups[1].which == "unlink", "Unlink asks first")
+bobalt.answer()
 advance(10)
 check(count(dbA.chars) == 2 and count(dbB.chars) == 2, "unlink removes the other account on both sides")
 check(next(dbA.peers) == nil and next(dbB.peers) == nil, "no peers left")

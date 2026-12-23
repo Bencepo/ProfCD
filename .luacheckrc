@@ -14,7 +14,6 @@ globals = {
 	"SLASH_PROFCD1",
 	"SLASH_PROFCD2",
 	"SLASH_PROFCD3",
-	"StaticPopupDialogs",
 }
 
 exclude_files = { ".release/**", "Libs/**" }
