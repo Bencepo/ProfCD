@@ -79,18 +79,9 @@ local db, me, myRealm, myServer, win, scrollFrame, scrollChild, LDBIcon
 local readyTicker, queueScan, queuePush, linkStatus, unlinkButton
 
 ---------------------------------------------------------------- helpers
--- Older API functions, used only where the C_ namespaces are missing.
-local LEGACY = setmetatable({}, {
-	__index = function(t, name)
-		local v = _G[name]
-		t[name] = v or false
-		return v
-	end,
-})
-local function legacyFn(name)
-	local fn = LEGACY[name]
-	return fn ~= false and fn or nil
-end
+-- Older API functions, used only where the C_ namespaces are missing (looked up by name,
+-- so LuaLS does not report them as deprecated).
+local function legacyFn(name) return _G[name] end
 
 local function itemCount(id, bank)
 	if C_Item and C_Item.GetItemCount then return C_Item.GetItemCount(id, bank) or 0 end
@@ -634,9 +625,7 @@ local function onAddonMessage(prefix, msg, channel, sender)
 	end
 	if not isPeer(name) then return end
 	if kind == "H" then
-		peerOnline[name] = true
-		sendAll(name)
-		updateLinkStatus()
+		peerOnline[name] = nil; peerSeen(name) -- a new login: send everything again
 	elseif kind == "U" then
 		unlinkLocal()
 		say(name .. " unlinked the other account.")
@@ -760,8 +749,9 @@ local MAX_VIEW_H = 440
 
 -- Forget another character (its cooldowns and mats), after a question.
 local function forgetChar(c)
+	if c == me then return end
 	for key, x in pairs(db.chars) do
-		if x == c and c ~= me then db.chars[key] = nil end
+		if x == c then db.chars[key] = nil end
 	end
 	drawWindow()
 end
@@ -900,16 +890,15 @@ local function ensureMacro(force)
 	if GetMacroIndexByName(MACRO_NAME) > 0 then db.macroMade = true; return end
 	if db.macroMade and not force then return end
 	if InCombatLockdown() then macroPending, macroForce = true, macroForce or force; return end
-	local accountMacros = GetNumMacros()
-	if accountMacros >= (MAX_ACCOUNT_MACROS or 120) then
-		print(ACCENT_HEX .. "ProfCD:|r no free account macro slot. Type /pcd to open the window.")
+	if GetNumMacros() >= (MAX_ACCOUNT_MACROS or 120) then
+		say("no free account macro slot. Type /pcd to open the window.")
 		return
 	end
 	local ok = pcall(CreateMacro, MACRO_NAME, "INV_Misc_PocketWatch_01", "/pcd", nil)
 	if not ok then ok = pcall(CreateMacro, MACRO_NAME, "INV_MISC_QUESTIONMARK", "/pcd", nil) end
 	if ok then
 		db.macroMade = true
-		print(ACCENT_HEX .. "ProfCD:|r created the macro \"" .. MACRO_NAME .. "\" (/macro, general tab). Put it on a bar: one click opens the window, the next closes it.")
+		say("created the macro \"" .. MACRO_NAME .. "\" (/macro, general tab). Put it on a bar: one click opens the window, the next closes it.")
 	end
 end
 
@@ -933,7 +922,7 @@ local function buildWindow()
 	-- always visible: the cooldown list
 	local box = win:Banner(132)
 	-- the list sits on a card (crest windows draw no box around the banner)
-	LibStub("BencepoUI-1.0"):Paint(box, win.T.panel, 1)
+	UI:Paint(box, win.T.panel, 1)
 	box:SetBackdropBorderColor(win.T.line[1], win.T.line[2], win.T.line[3], 1)
 	scrollFrame = CreateFrame("ScrollFrame", nil, box, "UIPanelScrollFrameTemplate")
 	scrollFrame:SetPoint("TOPLEFT", 4, -6)
@@ -1056,10 +1045,7 @@ events:SetScript("OnEvent", function(self, event, arg1, ...)
 		for k, v in pairs(DEFAULTS) do
 			if db[k] == nil then db[k] = v end
 		end
-		db.chars = db.chars or {}
-		db.reagents = db.reagents or {}
-		db.minimap = db.minimap or {}
-		db.peers = db.peers or {}
+		for _, k in ipairs({ "chars", "reagents", "minimap", "peers" }) do db[k] = db[k] or {} end
 	elseif event == "PLAYER_LOGIN" then
 		self:UnregisterEvent("PLAYER_LOGIN")
 		myRealm = GetRealmName()
