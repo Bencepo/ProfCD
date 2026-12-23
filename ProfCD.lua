@@ -25,6 +25,8 @@ local DEFAULTS = {
 	showMinimap = true, -- minimap button
 	showAlts = true,    -- other characters in tooltip and window
 	notify = true,      -- chat notice when a cooldown is ready
+	alert = true,       -- toast when a cooldown of a character of this account is ready
+	alertSound = "kit:READY_CHECK", -- its sound (a BencepoUI sound pick)
 }
 
 -- Tracked cooldowns. In Forever every transmute has its own cooldown (Gold and
@@ -256,12 +258,67 @@ local function say(msg) print(ACCENT_HEX .. "ProfCD:|r " .. msg) end
 
 -- Questions in ProfCD's look (BencepoUI's own popup, not the game's StaticPopupDialogs).
 -- The key works like a popup name: a second question with the same key takes its place.
-local function confirm(o)
+-- Colours for questions and toasts: the window's, or before the window exists the logo family
+-- with ProfCD's green and the player's style on top.
+local function theme()
 	local UI = LibStub("BencepoUI-1.0")
-	-- before the window exists: colours of the logo family with ProfCD's green, the player's style on top
-	local T = win and win.T or UI:ApplyStyle({ accent = ACCENT }, db.style, UI:Look(db))
+	return win and win.T or UI:ApplyStyle({ accent = ACCENT }, db.style, UI:Look(db))
+end
+
+local function confirm(o)
 	o.title = "ProfCD"
-	return UI:Confirm(T, o)
+	return LibStub("BencepoUI-1.0"):Confirm(theme(), o)
+end
+
+-- Ready alert: a toast (BencepoUI) when a cooldown of a character of this account is ready,
+-- the linked account's characters left out. c.alerted[key] is the ready time already handled,
+-- so each ready time shows once (an alt keeps its old ready time until it logs in again).
+-- At login one toast lists what became ready while away. Handled ready times are marked
+-- even with the alert off, so switching it on later brings no backlog.
+local openWindow -- set with the window code
+local alertBuf = {} -- pairs: character, cooldown
+
+local function alertWanted(cd) return db.alert and not db.alertOff[cd.key] end
+
+local function showAlert(list, login, test)
+	local UI = LibStub("BencepoUI-1.0")
+	local lines = {}
+	for i = 1, #list, 2 do lines[#lines + 1] = nameOf(list[i]) .. ": " .. list[i + 1].label end
+	local title = login and "Ready while you were away" or (#lines > 1 and "Cooldowns ready" or "Cooldown ready")
+	if test then title = "Ready alert (test)" end
+	UI:PlaySound(db.alertSound, "READY_CHECK")
+	UI:Toast(theme(), {
+		addon = ADDON, key = login and "away" or nil, title = title, lines = lines,
+		icon = itemIcon(list[2].icon),
+		onClick = function() openWindow() end,
+	})
+end
+
+-- Marks a ready time as handled; a new one goes into alertBuf unless silent or switched off.
+local function addAlert(c, cd, ra, silent)
+	c.alerted = c.alerted or {}
+	if c.alerted[cd.key] == ra then return end
+	c.alerted[cd.key] = ra
+	if not silent and alertWanted(cd) then
+		alertBuf[#alertBuf + 1] = c
+		alertBuf[#alertBuf + 1] = cd
+	end
+end
+
+-- All own characters' cooldowns whose saved ready time has passed. silent: only mark them.
+local function collectAlerts(login, silent)
+	if not (db and me) then return end
+	wipe(alertBuf)
+	local now = time()
+	for _, c in ipairs(charList(true)) do
+		if not c.linked then
+			for _, cd in ipairs(TRACKED) do
+				local ra = c.cds[cd.key]
+				if ra and ra > 0 and ra <= now then addAlert(c, cd, ra, silent) end
+			end
+		end
+	end
+	if #alertBuf > 0 then showAlert(alertBuf, login) end
 end
 
 local function announceList(ready)
@@ -286,22 +343,35 @@ local function checkReady(login)
 	announceList(ready)
 end
 
--- One timer to the next ready time of this character, no polling. Set again after every
--- scan (a craft starts a cooldown) and when the chat notice is switched.
+-- One timer to the next ready time, no polling: of this character for the chat notice, of every
+-- character of this account for the ready alert. Set again after every scan (a craft starts a
+-- cooldown) and when a switch changes.
 local timerAt -- when the timer fires
 local scheduleReady
 local function onReadyTimer()
 	readyTimer, timerAt = nil, nil
 	checkReady(false)
+	collectAlerts(false)
 	scheduleReady()
 end
 
 scheduleReady = function()
 	local nextAt
-	if loginReadyDone and db and db.notify then
+	if loginReadyDone and db then
 		local now = time()
-		for _, ra in pairs(me.cds) do
-			if ra > now and (not nextAt or ra < nextAt) then nextAt = ra end
+		if db.notify then
+			for _, ra in pairs(me.cds) do
+				if ra > now and (not nextAt or ra < nextAt) then nextAt = ra end
+			end
+		end
+		if db.alert then
+			for _, c in pairs(db.chars) do
+				if not c.linked then
+					for key, ra in pairs(c.cds) do
+						if ra > now and not db.alertOff[key] and (not nextAt or ra < nextAt) then nextAt = ra end
+					end
+				end
+			end
 		end
 	end
 	if nextAt == timerAt then return end
@@ -321,6 +391,7 @@ local function scan(force)
 	if not me or not (loginReadyDone or force) then return end
 	local now = time()
 	local justReady
+	wipe(alertBuf)
 	for _, cd in ipairs(TRACKED) do
 		local prev = me.cds[cd.key]
 		local any, unsure, best = false, false, 0
@@ -364,6 +435,7 @@ local function scan(force)
 			me.cds[cd.key] = floor(now + best + 0.5)
 		elseif not unsure or prev == nil then
 			-- Detect a cooldown finishing while online before overwriting its timestamp with 0.
+			if loginReadyDone and prev and prev > 0 then addAlert(me, cd, prev) end
 			if loginReadyDone and prev and prev > 0 and announced[cd.key] ~= prev then
 				announced[cd.key] = 0
 				if db and db.notify then
@@ -400,6 +472,7 @@ local function scan(force)
 	end
 	me.seen = now
 	announceList(justReady)
+	if #alertBuf > 0 then showAlert(alertBuf, false) end
 	scheduleReady()
 	drawWindow()
 	queuePush()
@@ -1052,6 +1125,31 @@ local function buildWindow()
 	sec:Check(380, -8, "Chat notice when ready", "A line in the chat when a cooldown of this character is ready.",
 		function() return db.notify end, function(v) db.notify = v; scheduleReady() end)
 
+	sec = win:Section("alert", "Ready alert", 198, "bell")
+	sec:Check(16, -8, "Ready alert", "A message on screen, with a sound, when a cooldown of a character of this account is ready. At login one message lists what became ready while you were away. Move it in Edit Mode.",
+		function() return db.alert end, function(v)
+			db.alert = v
+			if v then collectAlerts(false, true) end
+			scheduleReady()
+		end)
+	sec:Dropdown(200, -6, "Sound", 170, UI:SoundChoices(), function() return db.alertSound end, function(v)
+		db.alertSound = v
+		UI:PlaySound(v)
+	end, "Played with the ready alert.")
+	local test = sec:Button("Test", 70, function() showAlert({ me, TRACKED[1] }, false, true) end,
+		"Shows a sample alert with its sound.")
+	test:SetPoint("TOPLEFT", 390, -22)
+	sec:Text(16, -62, "Alert for:", 200)
+	for i, cd in ipairs(TRACKED) do
+		local col, row = (i - 1) % 3, floor((i - 1) / 3)
+		sec:Check(16 + col * 184, -82 - row * 22, (cd.label:gsub("^Transmute: ", "")), nil,
+			function() return not db.alertOff[cd.key] end, function(v)
+				db.alertOff[cd.key] = (not v) or nil
+				if v then collectAlerts(false, true) end
+				scheduleReady()
+			end)
+	end
+
 	sec = win:Section("link", "Second account", 36, "link")
 	local link = sec:Button("Link other account", 140, askLink,
 		"Play two accounts at the same time? Link them once and each sees the cooldowns and mats of the other's characters while both are online. Target a character of the other account first to fill in its name.")
@@ -1087,6 +1185,12 @@ local function toggleWindow()
 	if not (db and me) then return end
 	if not win then buildWindow() end
 	win:Toggle()
+end
+
+openWindow = function()
+	if not (db and me) then return end
+	if not win then buildWindow() end
+	if not win:IsShown() then win:Toggle() end
 end
 
 ---------------------------------------------------------------- minimap, slash
@@ -1158,7 +1262,7 @@ events:SetScript("OnEvent", function(self, event, arg1, ...)
 		for k, v in pairs(DEFAULTS) do
 			if db[k] == nil then db[k] = v end
 		end
-		for _, k in ipairs({ "chars", "reagents", "results", "minimap", "peers" }) do db[k] = db[k] or {} end
+		for _, k in ipairs({ "chars", "reagents", "results", "minimap", "peers", "alertOff" }) do db[k] = db[k] or {} end
 	elseif event == "PLAYER_LOGIN" then
 		self:UnregisterEvent("PLAYER_LOGIN")
 		myRealm = GetRealmName()
@@ -1184,9 +1288,11 @@ events:SetScript("OnEvent", function(self, event, arg1, ...)
 		me.cds = me.cds or {}
 		me.known = me.known or {}
 		me.mats = me.mats or {}
+		me.alerted = me.alerted or {}
 		me.linked = nil
 		db.peers[name] = nil -- a character of this account is never a peer
 		initLink()
+		LibStub("BencepoUI-1.0"):ToastAnchor({ addon = ADDON, db = db, key = "toastPos", theme = theme() })
 		registerMinimap()
 		if not db.showMinimap then ensureMacro(false) end
 		for _, e in ipairs(LOGIN_EVENTS) do
@@ -1197,6 +1303,7 @@ events:SetScript("OnEvent", function(self, event, arg1, ...)
 			self.loggedIn = true
 			-- cooldowns and spells are not reliable in the first moments after login
 			C_Timer.After(5, function()
+				collectAlerts(true) -- before the scan sets this character's ready times to 0
 				scan(true)
 				loginReadyDone = true
 				checkReady(true)

@@ -6,6 +6,7 @@ ProfCD 2.0: a new look for the window with foldable sections, a window look of y
 
 ### New
 
+- Ready alert: a message on screen with a sound when a cooldown of one of your characters on this account is ready, also for alts while you play another character. At login one message lists what became ready while you were away. Click it to open the window. A new section "Ready alert" switches it, picks the sound (Ready check at first, or none), has a Test button and a switch per craft. Move the message in Edit Mode. The chat notice stays its own switch.
 - Shopping list: a new section in the window lists, per character of this account, what to buy for one craft of each recipe that lacks mats (bags and bank), with prices from VendorFloor or Auctionator, the total, and the profit of a craft after the 5% auction house cut. Read only, nothing is bought.
 - Appearance > window look: opacity and background colour of the addon's windows (apply at once; the settings window keeps its own colours and stays solid), the background can be switched off entirely, and an accent colour of your own (applies after a reload), with Reset look.
 - Short command /pc opens the addon (next to the long one).
