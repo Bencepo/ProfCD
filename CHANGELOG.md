@@ -12,6 +12,7 @@
 - Shared toolkit updated to BencepoUI 26 (the auction house close button of VendorFloor and TransmogSweep without its ring); no visible change here.
 - Shared toolkit updated to BencepoUI 27 (Edit Mode helper and snapping; the dark header gradient on a bright window background now lies above the background); no visible change here.
 - Shared toolkit updated to BencepoUI 28 (auction house helpers for VendorFloor and TransmogSweep: centred tab text, the auction house window movable by its header); no visible change here.
+- Shared toolkit updated to BencepoUI 29 (choices as dropdown rows in the Edit Mode panel, for SwingCast's strip presets later); no visible change here.
 - Readable without a background: with the window background off, the texts get an outline.
 - Appearance > window look: opacity and background colour of the addon's windows (apply at once; the settings window keeps its own colours and stays solid), the background can be switched off entirely, and an accent colour of your own (applies after a reload), with Reset look.
 - Short command /pc opens the addon (next to the long one).
