@@ -45,6 +45,7 @@ ProfCD 2.0: a new look for the window with foldable sections, a window look of y
 
 ### Fixes
 
+- Ready alert: the Test button sits right of the sound box, on the same height, and no longer covers the box's arrow; with a long sound name the box stops before Test and the name takes a smaller font.
 - The chat notice when a cooldown is ready comes the moment it is ready (it could be up to 20 seconds late), and ProfCD no longer checks every 20 seconds: one timer waits for the next ready time.
 - Second account: a character record that was cut off when the other account logged out no longer spoils the next one, and a broken record part no longer causes a Lua error.
 - Less work in fights: ProfCD no longer checks the cooldowns on every spell cast in combat, it checks once when the fight ends.

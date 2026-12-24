@@ -1140,13 +1140,27 @@ local function buildWindow()
 			if v then collectAlerts(false, true) end
 			scheduleReady()
 		end)
-	sec:Dropdown(200, -6, "Sound", 170, UI:SoundChoices(), function() return db.alertSound end, function(v)
+	local sound = sec:Dropdown(200, -6, "Sound", 170, UI:SoundChoices(), function() return db.alertSound end, function(v)
 		db.alertSound = v
 		UI:PlaySound(v)
 	end, "Played with the ready alert.")
 	local test = sec:Button("Test", 70, function() showAlert({ me, TRACKED[1] }, false, true) end,
 		"Shows a sample alert with its sound.")
-	test:SetPoint("TOPLEFT", 390, -22)
+	-- right of the sound box, on its vertical centre: it follows the box when a long sound name
+	-- widens it
+	test:SetPoint("LEFT", sound, "RIGHT", 10, 0)
+	-- the box grows to its longest choice; it stops where Test would leave the section, and the
+	-- chosen name then takes the small font (as the toolkit does at the window's edge)
+	sec:OnRefresh(function()
+		local room = (sec:GetWidth() or 0) - 200 - 10 - test:GetWidth() - 16
+		if room < 170 or sound:GetWidth() <= room then return end
+		sound:SetWidth(room)
+		for _, r in ipairs({ sound:GetRegions() }) do
+			if r.GetObjectType and r:GetObjectType() == "FontString" then
+				r:SetFontObject((r:GetStringWidth() or 0) > room - 28 and "GameFontHighlightSmall" or "GameFontHighlight")
+			end
+		end
+	end)
 	sec:Text(16, -62, "Alert for:", 200)
 	for i, cd in ipairs(TRACKED) do
 		local col, row = (i - 1) % 3, floor((i - 1) / 3)
