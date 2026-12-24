@@ -6,6 +6,12 @@ ProfCD 2.0: a new look for the window with foldable sections, a window look of y
 
 ### New
 
+- Settings in tabs (BencepoUI 33): Cooldowns, Shopping, Second account and Look. A centred header with the logo next to the name, What's new, Report a bug and Website as round buttons, and Export and Import at the bottom. Sections inside a tab are always open; the window opens on the tab you used last; a tab taller than the screen scrolls.
+- Report a bug (round bug button in the settings header): a window with the link for a new issue and a report to copy: version, game client, language, the errors this addon caught (with how often) and its last steps. "Clear errors" empties the list.
+- When this addon causes a Lua error, a small message says so once per error and session (never in combat); a click opens the report.
+- What's new: after an update, once per version, a window lists the changes of that version. Switch "Show after an update" in it; the round sparkle button in the settings header opens it any time.
+- Share settings: Export gives your settings as one line of text, Import takes such a line and shows each change ("setting: now -> new") before anything is applied. Window positions, histories and records are not part of it.
+- Shared toolkit updated to BencepoUI 33.
 - Ready alert: a message on screen with a sound when a cooldown of one of your characters on this account is ready, also for alts while you play another character. At login one message lists what became ready while you were away. Click it to open the window. A new section "Ready alert" switches it, picks the sound (Ready check at first, or none), has a Test button and a switch per craft. Move the message in Edit Mode. The chat notice stays its own switch.
 - Shopping list: a new section in the window lists, per character of this account, what to buy for one craft of each recipe that lacks mats (bags and bank), with prices from VendorFloor or Auctionator, the total, and the profit of a craft after the 5% auction house cut. Read only, nothing is bought.
 - Appearance > window look: opacity and background colour of the addon's windows (apply at once; the settings window keeps its own colours and stays solid), the background can be switched off entirely, and an accent colour of your own (applies after a reload), with Reset look.

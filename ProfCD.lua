@@ -11,7 +11,7 @@
 -- profession window whenever you open it, so recipe changes in Forever are picked up
 -- on their own; until then the Classic recipes below are used.
 
-local ADDON = ...
+local ADDON, ns = ...
 local pairs, ipairs, next, type, tonumber = pairs, ipairs, next, type, tonumber
 local floor, max, min, huge = math.floor, math.max, math.min, math.huge
 local tconcat, tsort, tremove = table.concat, table.sort, table.remove
@@ -1091,9 +1091,15 @@ local function buildWindow()
 	win = UI:CreateWindow({
 		name = "ProfCDWindow", title = "ProfCD", addon = "ProfCD", subtitle = "profession cooldowns",
 		width = 580, height = 200, theme = THEME, db = db, posKey = "winPos",
-		bugUrl = BUG_URL,
+		bugUrl = BUG_URL, tabs = true, site = "https://bencepo.github.io/profcd/",
 		onShow = function() scan(); drawWindow() end,
 	})
+	-- tabs (BencepoUI 33), in this order; the sections below pick theirs with win:Tab(key)
+	for _, t in ipairs({ { "cds", "Cooldowns", "hourglass" }, { "shop", "Shopping", "basket" },
+		{ "link", "Second account", "link" }, { "look", "Look", "palette" } }) do
+		win:Tab(t[1], t[2], t[3])
+	end
+	win:Tab("cds")
 	-- always visible: the cooldown list
 	local box = win:Banner(132)
 	-- the list sits on a card (crest windows draw no box around the banner)
@@ -1110,6 +1116,7 @@ local function buildWindow()
 
 	-- collapsible sections, all closed at first
 	-- shopping list: closed at first like the others, filled while open
+	win:Tab("shop")
 	local sec = win:Section("shopping", "Shopping list", 40, "basket")
 	shopSec = sec
 	shopText = sec:Text(16, -10, "", 520)
@@ -1117,6 +1124,7 @@ local function buildWindow()
 	shopText:SetSpacing(2)
 	win:OnRefresh(function() if updateShopping() then win:Relayout() end end)
 
+	win:Tab("cds")
 	sec = win:Section("options", "Options", 32, "gear")
 	sec:Check(16, -8, "Minimap button", 'Show the ProfCD button at the minimap. Turned off, a macro "ProfCD" is made for you: one click opens this window, the next closes it. /pcd works too.',
 		function() return db.showMinimap end, function(v) db.showMinimap = v; applyMinimap(true) end)
@@ -1150,6 +1158,7 @@ local function buildWindow()
 			end)
 	end
 
+	win:Tab("link")
 	sec = win:Section("link", "Second account", 36, "link")
 	local link = sec:Button("Link other account", 140, askLink,
 		"Play two accounts at the same time? Link them once and each sees the cooldowns and mats of the other's characters while both are online. Target a character of the other account first to fill in its name.")
@@ -1163,6 +1172,7 @@ local function buildWindow()
 	unlinkButton:SetPoint("TOPRIGHT", -16, -8)
 	updateLinkStatus()
 
+	win:Tab("look")
 	sec = win:Section("style", "Appearance", 56, "palette")
 	local function currentStyle() return db.style or "logo" end
 	sec:Dropdown(16, -6, "Style", 200, UI:StyleChoices(), currentStyle, function(v)
@@ -1172,6 +1182,7 @@ local function buildWindow()
 	end, "Colours of ProfCD's window. Applies after reloading the interface.")
 	sec:Text(270, -10, "A new style applies after reloading the interface (/reload).", 280)
 	sec:WindowLook(UI:Look(db))
+	win:Footer()
 
 	local acc = 0
 	win:HookScript("OnShow", function() acc = 0 end)
@@ -1217,6 +1228,8 @@ SLASH_PROFCD3 = "/pc"
 SlashCmdList.PROFCD = function(msg)
 	if not (db and me) then return end
 	msg = strtrim(msg or "")
+	local UIt = LibStub("BencepoUI-1.0")
+	if UIt.Trail then UIt:Trail(ADDON, "/pcd " .. msg) end
 	local cmd, arg = msg:match("^(%S*)%s*(.-)$")
 	cmd = (cmd or ""):lower()
 	if cmd == "forget" and arg ~= "" then
@@ -1263,6 +1276,21 @@ events:SetScript("OnEvent", function(self, event, arg1, ...)
 			if db[k] == nil then db[k] = v end
 		end
 		for _, k in ipairs({ "chars", "reagents", "results", "minimap", "peers", "alertOff" }) do db[k] = db[k] or {} end
+		-- Report a bug, What's new and settings strings (BencepoUI 33): the options, no characters
+		local UI = LibStub("BencepoUI-1.0")
+		if UI.Register then
+			UI:Register(ADDON, { sv = db, bugUrl = BUG_URL, site = "https://bencepo.github.io/profcd/", whatsNew = ns and ns.WhatsNew,
+				theme = function() return win and win.T or UI:ApplyStyle({ accent = ACCENT }, db.style, UI:Look(db)) end,
+				share = { version = 1, db = function() return db end, defaults = DEFAULTS,
+					keys = function()
+						local list = { "alertOff", "look", "style" }
+						for k in pairs(DEFAULTS) do
+							if not k:lower():find("pos") and not k:lower():find("made") then list[#list + 1] = k end
+						end
+						table.sort(list)
+						return list
+					end } })
+		end
 	elseif event == "PLAYER_LOGIN" then
 		self:UnregisterEvent("PLAYER_LOGIN")
 		myRealm = GetRealmName()
