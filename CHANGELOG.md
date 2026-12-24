@@ -6,6 +6,7 @@ ProfCD 2.0: a new look for the window with foldable sections, a window look of y
 
 ### New
 
+- Shopping list: with a new VendorFloor, prices come through its price interface (the usual price from its scans), and the list fills again by itself when VendorFloor has a new scan or new shared prices while it is open. Older VendorFloor versions are read as before, then Auctionator.
 - Settings in tabs (BencepoUI 33): Cooldowns, Shopping, Second account and Look. A centred header with the logo next to the name, What's new, Report a bug and Website as round buttons, and Export and Import at the bottom. Sections inside a tab are always open; the window opens on the tab you used last; a tab taller than the screen scrolls.
 - Report a bug (round bug button in the settings header): a window with the link for a new issue and a report to copy: version, game client, language, the errors this addon caught (with how often) and its last steps. "Clear errors" empties the list.
 - When this addon causes a Lua error, a small message says so once per error and session (never in combat); a click opens the report.
