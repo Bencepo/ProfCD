@@ -16,4 +16,7 @@ globals = {
 	"SLASH_PROFCD3",
 }
 
+-- read only: VendorFloor's public scan API (optional)
+read_globals = { "VendorFloorAPI" }
+
 exclude_files = { ".release/**", "Libs/**" }

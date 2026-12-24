@@ -387,6 +387,33 @@ shopper.fire("BAG_UPDATE_DELAYED"); advance(2)
 check((shop.text.text or ""):find("Nothing to buy", 1, true) ~= nil, "nothing to buy once the mats are there")
 shopper.logout()
 
+-- VendorFloor's API (VendorFloorAPI, mocked) leads over VendorFloorDB; its PricesUpdated fills the shown list again
+local vfShop = newClient("Vfshop", "Player-5000-0000EEEF", { [17187] = 0 })
+vfShop.counts = { [12363] = 0 }
+local vfCbs, vfPrice = {}, { [12363] = 900 }
+vfShop.env.VendorFloorDB = { prices = { ["12363:0:0:0"] = { [20000] = 1100 } } }
+vfShop.env.VendorFloorAPI = { version = 1,
+	GetPrice = function(id) local p = vfPrice[id]; if p then return p - 100, p, "scan", 10 end end,
+	RegisterCallback = function(owner, event, fn) vfCbs[event] = { owner, fn } end }
+vfShop.login({}); advance(10)
+check(vfCbs.PricesUpdated ~= nil, "registered for VendorFloor's PricesUpdated at login")
+vfShop.env.SlashCmdList.PROFCD("")
+local vs = vfShop.sections.shopping
+vs.open, vfShop.winShown = true, true
+vfShop.refresh()
+check((vs.text.text or ""):find("1x Arcane Crystal 900c", 1, true) ~= nil, "Arcane Crystal at the usual price of VendorFloor's API")
+vfPrice[12363] = 1500
+vfCbs.PricesUpdated[2]()
+check((vs.text.text or ""):find("1x Arcane Crystal 1500c", 1, true) ~= nil, "PricesUpdated fills the shown list again")
+vfPrice[12363] = nil
+vfCbs.PricesUpdated[2]()
+check((vs.text.text or ""):find("1x Arcane Crystal 1100c", 1, true) ~= nil, "no API price: VendorFloorDB as before")
+vfShop.env.VendorFloorAPI.version = 0
+vfPrice[12363] = 1500
+vfCbs.PricesUpdated[2]()
+check((vs.text.text or ""):find("1x Arcane Crystal 1100c", 1, true) ~= nil, "an API older than version 1 is not used")
+vfShop.logout()
+
 -- Ready alert: a toast for every character of this account, one list at login, once per ready time
 local function toastHas(cl, i, what)
 	local t = cl.toasts[i]

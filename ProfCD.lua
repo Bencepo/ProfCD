@@ -917,8 +917,10 @@ local function placeRow(i, y, kind, icon, label, timeTxt, status, other)
 end
 
 ---------------------------------------------------------------- shopping list
--- Prices, read only: VendorFloor's usual price (median of its daily prices, VendorFloorDB),
--- else Auctionator's latest price. Both addons are optional; any other data layout gives no price.
+-- Prices, read only: VendorFloor's price through its API (VendorFloorAPI, version 1 and later: the
+-- usual price of its scans, else the lowest of the last one), else its saved usual price (median
+-- of its daily prices, VendorFloorDB, older versions), else Auctionator's latest price. All are
+-- optional; any other data layout gives no price.
 local AH_CUT = 0.95 -- the auction house keeps 5% of a sale
 local priceBuf = {}
 
@@ -946,7 +948,23 @@ local function auctionatorPrice(id)
 	return nil
 end
 
-local function priceOf(id) return vendorFloorPrice(id) or auctionatorPrice(id) end
+local function vfAPI()
+	local api = _G["VendorFloorAPI"]
+	if type(api) == "table" and type(api.version) == "number" and api.version >= 1 then return api end
+	return nil
+end
+
+local function vfApiPrice(id)
+	local api = vfAPI()
+	if not api or type(api.GetPrice) ~= "function" then return nil end
+	local ok, low, usual = pcall(api.GetPrice, id)
+	if not ok then return nil end
+	if type(usual) == "number" and usual > 0 and usual < huge then return usual end
+	if type(low) == "number" and low > 0 and low < huge then return low end
+	return nil
+end
+
+local function priceOf(id) return vfApiPrice(id) or vendorFloorPrice(id) or auctionatorPrice(id) end
 
 local MUTED = "|cff8d97a5"
 
@@ -1013,6 +1031,17 @@ local function updateShopping()
 	if h == shopSec.h then return false end
 	shopSec.h = h
 	return true
+end
+
+-- VendorFloor's "PricesUpdated" (a new scan, shared prices): the shopping list is filled again
+-- when it is shown. Registered once at login (VendorFloor may load after ProfCD).
+local vfHook = {}
+function vfHook.Register()
+	local api = vfAPI()
+	if vfHook.done or not api or type(api.RegisterCallback) ~= "function" then return end
+	vfHook.done = pcall(api.RegisterCallback, vfHook, "PricesUpdated", function()
+		if win and win:IsShown() and updateShopping() then win:Relayout() end
+	end)
 end
 
 drawWindow = function()
@@ -1307,6 +1336,7 @@ events:SetScript("OnEvent", function(self, event, arg1, ...)
 		end
 	elseif event == "PLAYER_LOGIN" then
 		self:UnregisterEvent("PLAYER_LOGIN")
+		vfHook.Register()
 		myRealm = GetRealmName()
 		local name = UnitName("player")
 		local class = select(2, UnitClass("player"))
