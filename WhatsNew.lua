@@ -39,6 +39,7 @@ ns.WhatsNew = {
 	{ 1, "Colours of the Bencepo logo family (warm black, ProfCD green). Appearance > Style: Logo, Slate (the old blue grey) or Graphite; applies after a reload." },
 	{ 1, "Simpler code in ProfCD itself: one lookup for older game functions, chat lines through one helper, fewer repeated lines; no visible change." },
 	{ "h", "Fixes" },
+	{ 1, "Ready alert: the Test button sits right of the sound box, on the same height, and no longer covers the box's arrow; with a long sound name the box stops before Test and the name takes a smaller font." },
 	{ 1, "The chat notice when a cooldown is ready comes the moment it is ready (it could be up to 20 seconds late), and ProfCD no longer checks every 20 seconds: one timer waits for the next ready time." },
 	{ 1, "Second account: a character record that was cut off when the other account logged out no longer spoils the next one, and a broken record part no longer causes a Lua error." },
 	{ 1, "Less work in fights: ProfCD no longer checks the cooldowns on every spell cast in combat, it checks once when the fight ends." },
@@ -46,4 +47,4 @@ ns.WhatsNew = {
 	{ 1, "Second account: the hint next to \"Link other account\" is no longer cut off." },
 	{ 1, "Fix: the settings toolkit no longer taints the game's popups and Escape menu (blocked actions such as stopping a cast or opening the spellbook)." },
 }
-ns.WhatsNewSum = "1ec91b76"
+ns.WhatsNewSum = "17df62d2"
