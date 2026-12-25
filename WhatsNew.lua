@@ -10,7 +10,7 @@ ns.WhatsNew = {
 	{ 1, "When this addon causes a Lua error, a small message says so once per error and session (never in combat); a click opens the report." },
 	{ 1, "What's new: after an update, once per version, a window lists the changes of that version. Switch \"Show after an update\" in it; the round sparkle button in the settings header opens it any time." },
 	{ 1, "Share settings: Export gives your settings as one line of text, Import takes such a line and shows each change (\"setting: now -> new\") before anything is applied. Window positions, histories and records are not part of it." },
-	{ 1, "Shared toolkit updated to BencepoUI 34." },
+	{ 1, "Shared toolkit updated to BencepoUI 35: the round buttons in the settings header (What's new, Report a bug, Website) keep at least 14 px from the logo; with a long name they move closer to the edge and get a little smaller instead of touching it, the close button takes the same size." },
 	{ 1, "Cooldowns tab in two pages, picked with a small switch under the tabs: List (your cooldowns) and Options (the options and the ready alert). A long list no longer pushes the options out of the window; the window opens on the page you used last." },
 	{ 1, "Ready alert: a message on screen with a sound when a cooldown of one of your characters on this account is ready, also for alts while you play another character. At login one message lists what became ready while you were away. Click it to open the window. A new section \"Ready alert\" switches it, picks the sound (Ready check at first, or none), has a Test button and a switch per craft. Move the message in Edit Mode. The chat notice stays its own switch." },
 	{ 1, "Shopping list: a new section in the window lists, per character of this account, what to buy for one craft of each recipe that lacks mats (bags and bank), with prices from VendorFloor or Auctionator, the total, and the profit of a craft after the 5% auction house cut. Read only, nothing is bought." },
@@ -49,4 +49,4 @@ ns.WhatsNew = {
 	{ 1, "Second account: the hint next to \"Link other account\" is no longer cut off." },
 	{ 1, "Fix: the settings toolkit no longer taints the game's popups and Escape menu (blocked actions such as stopping a cast or opening the spellbook)." },
 }
-ns.WhatsNewSum = "996f211e"
+ns.WhatsNewSum = "2cdb77b9"
