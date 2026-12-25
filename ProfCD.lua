@@ -822,7 +822,7 @@ end
 
 ---------------------------------------------------------------- window
 local rows = {}
-local MAX_VIEW_H = 440
+local MAX_VIEW_H = 376 -- the List page (banner + switch row) stays under 85 % of a 768 screen
 
 -- Forget another character (its cooldowns and mats), after a question.
 local function forgetChar(c)
@@ -1077,7 +1077,7 @@ drawWindow = function()
 	scrollFrame:SetHeight(viewH)
 	-- the list sits in the always visible box on top; the window follows its height
 	local box = win.banner
-	box.h = viewH + 12
+	box.h = viewH + 12 + 26 -- 26: the row of "Show other characters" above the list
 	box:SetHeight(box.h)
 	updateShopping()
 	win:Relayout()
@@ -1125,20 +1125,24 @@ local function buildWindow()
 	})
 	-- tabs (BencepoUI 33), in this order; the sections below pick theirs with win:Tab(key)
 	for _, t in ipairs({ { "cds", "Cooldowns", "hourglass" }, { "shop", "Shopping", "basket" },
-		{ "link", "Second account", "link" }, { "look", "Look", "palette" } }) do
+		{ "link", "Linked account", "link" }, { "look", "Look", "palette" } }) do
 		win:Tab(t[1], t[2], t[3])
 	end
-	-- the Cooldowns tab in two pages (BencepoUI 34, Ben's design A): the list, and its options with the
-	-- ready alert, so a long list never pushes them out of the window
-	local cdPages = win:Tab("cds"):SubTabs({ { "list", "List", "hourglass" }, { "options", "Options", "gear" } })
-	-- always visible: the cooldown list
-	local box = cdPages.list:Banner(132)
+	-- the Cooldowns tab in two pages (BencepoUI 34, Ben's design A): the list, and its alerts, so a long
+	-- list never pushes them out of the window. Menu audit (Dec 25): the page "Options" became "Alerts"
+	-- (its minimap switch is on Look, "Show other characters" above the list); a saved page follows.
+	if type(db.uiPage) == "table" and db.uiPage.cds == "options" then db.uiPage.cds = "alerts" end
+	local cdPages = win:Tab("cds"):SubTabs({ { "list", "List", "hourglass" }, { "alerts", "Alerts", "bell" } })
+	-- always visible: the cooldown list, with the switch that changes what it shows above it
+	local box = cdPages.list:Banner(158)
 	-- the list sits on a card (crest windows draw no box around the banner)
 	UI:Paint(box, win.T.panel, 1)
 	box:SetBackdropBorderColor(win.T.line[1], win.T.line[2], win.T.line[3], 1)
 	scrollFrame = CreateFrame("ScrollFrame", nil, box, "UIPanelScrollFrameTemplate")
-	scrollFrame:SetPoint("TOPLEFT", 4, -6)
-	scrollFrame:SetPoint("TOPRIGHT", -24, -6)
+	box:Check(12, -4, "Show other characters", "Cooldowns and mats of your other characters, as of their last login.",
+		function() return db.showAlts end, function(v) db.showAlts = v; drawWindow() end)
+	scrollFrame:SetPoint("TOPLEFT", 4, -32)
+	scrollFrame:SetPoint("TOPRIGHT", -24, -32)
 	scrollFrame:SetHeight(120)
 	scrollChild = CreateFrame("Frame", nil, scrollFrame)
 	scrollChild:SetWidth(524)
@@ -1155,15 +1159,11 @@ local function buildWindow()
 	shopText:SetSpacing(2)
 	win:OnRefresh(function() if updateShopping() then win:Relayout() end end)
 
-	sec = cdPages.options:Section("options", "Options", 32, "gear")
-	sec:Check(16, -8, "Minimap button", 'Show the ProfCD button at the minimap. Turned off, a macro "ProfCD" is made for you: one click opens this window, the next closes it. /pcd works too.',
-		function() return db.showMinimap end, function(v) db.showMinimap = v; applyMinimap(true) end)
-	sec:Check(170, -8, "Show other characters", "Cooldowns and mats of your other characters, as of their last login.",
-		function() return db.showAlts end, function(v) db.showAlts = v; drawWindow() end)
-	sec:Check(380, -8, "Chat notice when ready", "A line in the chat when a cooldown of this character is ready.",
+	sec = cdPages.alerts:Section("chat", "Chat notice", 32, "list")
+	sec:Check(16, -8, "Chat notice when ready", "A line in the chat when a cooldown of this character is ready.",
 		function() return db.notify end, function(v) db.notify = v; scheduleReady() end)
 
-	sec = cdPages.options:Section("alert", "Ready alert", 198, "bell")
+	sec = cdPages.alerts:Section("alert", "Ready alert", 198, "bell")
 	sec:Check(16, -8, "Ready alert", "A message on screen, with a sound, when a cooldown of a character of this account is ready. At login one message lists what became ready while you were away. Move it in Edit Mode.",
 		function() return db.alert end, function(v)
 			db.alert = v
@@ -1203,7 +1203,7 @@ local function buildWindow()
 	end
 
 	win:Tab("link")
-	sec = win:Section("link", "Second account", 36, "link")
+	sec = win:Section("link", "Linked account", 36, "link")
 	local link = sec:Button("Link other account", 140, askLink,
 		"Play two accounts at the same time? Link them once and each sees the cooldowns and mats of the other's characters while both are online. Target a character of the other account first to fill in its name.")
 	link:SetPoint("TOPLEFT", 16, -8)
@@ -1217,7 +1217,7 @@ local function buildWindow()
 	updateLinkStatus()
 
 	win:Tab("look")
-	sec = win:Section("style", "Appearance", 56, "palette")
+	sec = win:Section("style", "Window", 56, "palette")
 	local function currentStyle() return db.style or "logo" end
 	sec:Dropdown(16, -6, "Style", 200, UI:StyleChoices(), currentStyle, function(v)
 		if v == currentStyle() then return end
@@ -1226,6 +1226,10 @@ local function buildWindow()
 	end, "Colours of ProfCD's window. Applies after reloading the interface.")
 	sec:Text(270, -10, "A new style applies after reloading the interface (/reload).", 280)
 	sec:WindowLook(UI:Look(db))
+	-- the minimap switch sits here in every Bencepo addon (menu audit, Dec 25)
+	sec = win:Section("general", "General", 32, "gear")
+	sec:Check(16, -8, "Minimap button", 'Show the ProfCD button at the minimap. Turned off, a macro "ProfCD" is made for you: one click opens this window, the next closes it. /pcd works too.',
+		function() return db.showMinimap end, function(v) db.showMinimap = v; applyMinimap(true) end)
 	win:Footer()
 
 	local acc = 0
