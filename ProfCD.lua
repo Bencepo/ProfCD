@@ -1128,9 +1128,11 @@ local function buildWindow()
 		{ "link", "Second account", "link" }, { "look", "Look", "palette" } }) do
 		win:Tab(t[1], t[2], t[3])
 	end
-	win:Tab("cds")
+	-- the Cooldowns tab in two pages (BencepoUI 34, Ben's design A): the list, and its options with the
+	-- ready alert, so a long list never pushes them out of the window
+	local cdPages = win:Tab("cds"):SubTabs({ { "list", "List", "hourglass" }, { "options", "Options", "gear" } })
 	-- always visible: the cooldown list
-	local box = win:Banner(132)
+	local box = cdPages.list:Banner(132)
 	-- the list sits on a card (crest windows draw no box around the banner)
 	UI:Paint(box, win.T.panel, 1)
 	box:SetBackdropBorderColor(win.T.line[1], win.T.line[2], win.T.line[3], 1)
@@ -1153,8 +1155,7 @@ local function buildWindow()
 	shopText:SetSpacing(2)
 	win:OnRefresh(function() if updateShopping() then win:Relayout() end end)
 
-	win:Tab("cds")
-	sec = win:Section("options", "Options", 32, "gear")
+	sec = cdPages.options:Section("options", "Options", 32, "gear")
 	sec:Check(16, -8, "Minimap button", 'Show the ProfCD button at the minimap. Turned off, a macro "ProfCD" is made for you: one click opens this window, the next closes it. /pcd works too.',
 		function() return db.showMinimap end, function(v) db.showMinimap = v; applyMinimap(true) end)
 	sec:Check(170, -8, "Show other characters", "Cooldowns and mats of your other characters, as of their last login.",
@@ -1162,7 +1163,7 @@ local function buildWindow()
 	sec:Check(380, -8, "Chat notice when ready", "A line in the chat when a cooldown of this character is ready.",
 		function() return db.notify end, function(v) db.notify = v; scheduleReady() end)
 
-	sec = win:Section("alert", "Ready alert", 198, "bell")
+	sec = cdPages.options:Section("alert", "Ready alert", 198, "bell")
 	sec:Check(16, -8, "Ready alert", "A message on screen, with a sound, when a cooldown of a character of this account is ready. At login one message lists what became ready while you were away. Move it in Edit Mode.",
 		function() return db.alert end, function(v)
 			db.alert = v
