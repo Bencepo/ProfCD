@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once.
+
 ## 2.0.1
 
 - Shopping tab: the list is now a table like the cooldown list, per character, with the recipe, the mats to buy, their cost, what the result sells for and the profit.

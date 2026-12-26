@@ -2,6 +2,8 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once." },
+	{ "h", "Version 2.0.1" },
 	{ 1, "Shopping tab: the list is now a table like the cooldown list, per character, with the recipe, the mats to buy, their cost, what the result sells for and the profit." },
 	{ 1, "Shopping list: the profit is shown in coin colours, with a small green arrow up for a profit and a red arrow down for a loss." },
 	{ "h", "Version 2.0.0" },
@@ -25,4 +27,4 @@ ns.WhatsNew = {
 	{ 1, "Safer against values the game hides from addons." },
 	{ 1, "No more taint: the game's popups and Escape menu stay untouched (no more blocked actions)." },
 }
-ns.WhatsNewSum = "fa248108"
+ns.WhatsNewSum = "1b22b9a8"
