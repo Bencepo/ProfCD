@@ -968,6 +968,12 @@ local function priceOf(id) return vfApiPrice(id) or vendorFloorPrice(id) or auct
 
 local MUTED = "|cff8d97a5"
 
+-- The mark next to a profit: a small green arrow up, or a red one down for a loss (the game's
+-- coins have no minus).
+local ARROW = "|TInterface\\AddOns\\ProfCD\\Libs\\BencepoUI\\art\\chevron_down:12:12:0:0:32:32:0:32:%d:%d:%d:%d:%d|t"
+local GAIN = ARROW:format(32, 0, 108, 197, 140) -- the texture points down: flipped
+local LOSS = ARROW:format(0, 32, 230, 92, 80)
+
 -- One recipe of one character: what to buy (text parts), their cost, how many lack a price,
 -- and the profit of a craft (nil when a price is missing).
 local function shoppingFor(c, r, coins)
@@ -1006,7 +1012,8 @@ local function shoppingText(coins)
 						total, unpriced = total + cost, unpriced + nop
 						local line = "   " .. cd.label .. ": " .. tconcat(buy, ", ")
 						if profit then
-							line = line .. MUTED .. ", profit|r " .. (profit < 0 and "|cffff6060" or "|cff60ff60") .. coins(profit) .. "|r"
+							line = line .. MUTED .. ", profit|r " .. coins(profit < 0 and -profit or profit)
+							if profit ~= 0 then line = line .. " " .. (profit < 0 and LOSS or GAIN) end
 						end
 						out[#out + 1] = line
 					end
