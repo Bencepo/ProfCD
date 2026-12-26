@@ -2,24 +2,6 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
-	{ "p", "ProfCD 2.0: a ready alert on screen, a shopping list with prices and profit, a new look with tabs, and fixes for the linked account, taint and work in fights." },
-	{ "h", "New" },
-	{ 1, "Ready alert: a message on screen with a sound when a cooldown of one of your characters is ready, also for alts while you play another character. At login one message lists what became ready while you were away; click it to open the window. Sound, a switch per craft and a Test button on the Alerts page; move the message in Edit Mode." },
-	{ 1, "Shopping list: per character, what to buy for one craft of each recipe that lacks mats (bags and bank), with prices from VendorFloor or Auctionator, the total and the profit after the 5% auction house cut. Nothing is bought. It updates by itself when VendorFloor has new prices." },
-	{ 1, "Settings in tabs: Cooldowns (pages List and Alerts), Shopping, Linked account and Look, with Export and Import at the bottom." },
-	{ 1, "Share settings: Export gives your settings as one line of text; Import shows every change before anything is applied." },
-	{ 1, "What's new: after an update a window lists the changes once; the sparkle button in the settings header opens it any time." },
-	{ 1, "Report a bug: the bug button in the settings header gives the link for a new issue and a report to copy (version, client, the errors the addon caught). When the addon causes a Lua error, a small message says so once (never in combat)." },
-	{ 1, "Window look: opacity, background colour (or none) and an accent colour of your own." },
-	{ 1, "Short commands: /pc, /pcd menu." },
-	{ "h", "Look" },
-	{ 1, "New window in ProfCD green (styles Logo, Slate, Graphite), with tiles, icons and switches. No text is cut off any more." },
-	{ 1, "The questions (link the other account, unlink, forget a character) are small windows in ProfCD's look instead of the game's popups." },
-	{ "h", "Fixes" },
-	{ 1, "The chat notice comes the moment a cooldown is ready (it could be up to 20 seconds late), and ProfCD no longer checks every 20 seconds." },
-	{ 1, "Less work in fights: cooldowns are checked once when the fight ends, not on every cast." },
-	{ 1, "Linked account: a record cut off at logout no longer spoils the next one or causes a Lua error." },
-	{ 1, "Safer against values the game hides from addons." },
-	{ 1, "No more taint: the game's popups and Escape menu stay untouched (no more blocked actions)." },
+	{ 1, "Shopping list: the profit is shown in coin colours, with a small green arrow up for a profit and a red arrow down for a loss." },
 }
-ns.WhatsNewSum = "f066178e"
+ns.WhatsNewSum = "b1e52d39"

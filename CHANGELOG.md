@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.1
+
+- Shopping list: the profit is shown in coin colours, with a small green arrow up for a profit and a red arrow down for a loss.
+
 ## 2.0.0
 
 ProfCD 2.0: a ready alert on screen, a shopping list with prices and profit, a new look with tabs, and fixes for the linked account, taint and work in fights.

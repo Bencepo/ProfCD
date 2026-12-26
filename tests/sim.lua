@@ -377,7 +377,7 @@ shopper.refresh()
 local txt = shop.text.text or ""
 check(txt:find("Transmute: Arcanite: 1x Arcane Crystal 1100c", 1, true) ~= nil, "Arcane Crystal to buy at VendorFloor's median price")
 -- 50000 * 0.95 - (300 + 1100) = 46100
-check(txt:find("profit|r |cff60ff6046100c", 1, true) ~= nil, "profit after the 5% cut from the Auctionator price of the bar")
+check(txt:find("profit|r 46100c |T", 1, true) ~= nil, "profit after the 5% cut from the Auctionator price of the bar")
 check(txt:find("Mooncloth: 1x Felcloth |cff8d97a5no price", 1, true) ~= nil, "a failing price source shows no price")
 check(not txt:find("Mooncloth: 1x Felcloth [^\n]*profit"), "no profit without all prices")
 check(txt:find("Total: 1100c|cff8d97a5 (1 without a price)", 1, true) ~= nil, "total and the count without a price")
