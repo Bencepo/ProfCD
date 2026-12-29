@@ -184,9 +184,13 @@ local function newClient(name, guid, spells)
 		return q
 	end
 	env.GetMacroIndexByName = function() return 1 end
-	local chunk = assert(loadfile(SRC))
-	setfenv(chunk, env)
-	chunk("ProfCD")
+	-- Locales.lua first, with the addon's table, as the .toc loads it
+	local ns = {}
+	for _, file in ipairs({ (SRC:gsub("ProfCD%.lua$", "Locales.lua")), SRC }) do
+		local chunk = assert(loadfile(file))
+		setfenv(chunk, env)
+		chunk("ProfCD", ns)
+	end
 	local evFrame = frames[#frames] -- the events frame is created last
 	c.fire = function(ev, ...) evFrame._script_OnEvent(evFrame, ev, ...) end
 	c.login = function(db)

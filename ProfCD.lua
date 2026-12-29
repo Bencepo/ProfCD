@@ -17,6 +17,7 @@ local floor, max, min, huge = math.floor, math.max, math.min, math.huge
 local tconcat, tsort, tremove = table.concat, table.sort, table.remove
 local format, date, time, GetTime, wipe = format, date, time, GetTime, wipe
 local issecret = issecretvalue or function() return false end
+local L = ns.L
 local BUG_URL = "https://github.com/Bencepo/ProfCD/issues/new/choose"
 local ACCENT = { 0.118, 0.784, 0.235, 1 } -- the green of the logo
 local ACCENT_HEX = "|cff1ec83c"
@@ -36,37 +37,37 @@ local DEFAULTS = {
 -- result: { itemID, count } the craft makes (for the profit in the shopping list), likewise.
 -- A transmute makes one of the item whose icon it shows, unless made says otherwise.
 local function transmute(id, label, icon, reagents, made)
-	return { key = "tm" .. id, label = "Transmute: " .. label, icon = icon,
+	return { key = "tm" .. id, label = format(L["Transmute: %s"], label), short = label, icon = icon,
 		recipes = { { id = id, label = label, reagents = reagents, result = { icon, made or 1 } } } }
 end
 
 local TRACKED = {
-	transmute(17187, "Arcanite", 12360, { { 12359, 1 }, { 12363, 1 } }),
-	transmute(11480, "Truesilver", 6037, { { 3860, 1 } }),
-	transmute(11479, "Gold", 3577, { { 3575, 1 } }),
-	transmute(17559, "Air to Fire", 7078, { { 7082, 1 } }),
-	transmute(17560, "Fire to Earth", 7076, { { 7078, 1 } }),
-	transmute(17561, "Earth to Water", 7080, { { 7076, 1 } }),
-	transmute(17562, "Water to Air", 7082, { { 7080, 1 } }),
-	transmute(17563, "Undeath to Water", 7080, { { 12808, 1 } }),
-	transmute(17564, "Water to Undeath", 12808, { { 7080, 1 } }),
-	transmute(17565, "Life to Earth", 7076, { { 12803, 1 } }),
-	transmute(17566, "Earth to Life", 12803, { { 7076, 1 } }),
-	transmute(25146, "Elemental Fire", 7068, { { 7077, 1 } }, 3),
-	{ key = "mooncloth", label = "Mooncloth", icon = 14342, recipes = {
-		{ id = 18560, label = "Mooncloth", reagents = { { 14256, 2 } }, result = { 14342, 1 } },
+	transmute(17187, L["Arcanite"], 12360, { { 12359, 1 }, { 12363, 1 } }),
+	transmute(11480, L["Truesilver"], 6037, { { 3860, 1 } }),
+	transmute(11479, L["Gold"], 3577, { { 3575, 1 } }),
+	transmute(17559, L["Air to Fire"], 7078, { { 7082, 1 } }),
+	transmute(17560, L["Fire to Earth"], 7076, { { 7078, 1 } }),
+	transmute(17561, L["Earth to Water"], 7080, { { 7076, 1 } }),
+	transmute(17562, L["Water to Air"], 7082, { { 7080, 1 } }),
+	transmute(17563, L["Undeath to Water"], 7080, { { 12808, 1 } }),
+	transmute(17564, L["Water to Undeath"], 12808, { { 7080, 1 } }),
+	transmute(17565, L["Life to Earth"], 7076, { { 12803, 1 } }),
+	transmute(17566, L["Earth to Life"], 12803, { { 7076, 1 } }),
+	transmute(25146, L["Elemental Fire"], 7068, { { 7077, 1 } }, 3),
+	{ key = "mooncloth", label = L["Mooncloth"], icon = 14342, recipes = {
+		{ id = 18560, label = L["Mooncloth"], reagents = { { 14256, 2 } }, result = { 14342, 1 } },
 	} },
-	{ key = "saltshaker", label = "Salt Shaker", icon = 15846, item = 15846, spell = 19566, recipes = {
-		{ id = "salt", label = "Refined Deeprock Salt", reagents = { { 8150, 1 } }, result = { 15409, 1 } },
+	{ key = "saltshaker", label = L["Salt Shaker"], icon = 15846, item = 15846, spell = 19566, recipes = {
+		{ id = "salt", label = L["Refined Deeprock Salt"], reagents = { { 8150, 1 } }, result = { 15409, 1 } },
 	} },
 }
 
--- English names for items the client has not cached yet.
+-- Names for items the client has not cached yet.
 local ITEM_NAMES = {
-	[12359] = "Thorium Bar", [12363] = "Arcane Crystal", [3860] = "Mithril Bar", [3575] = "Iron Bar",
-	[7082] = "Essence of Air", [7078] = "Essence of Fire", [7076] = "Essence of Earth",
-	[7080] = "Essence of Water", [12808] = "Essence of Undeath", [12803] = "Living Essence",
-	[7077] = "Heart of Fire", [14256] = "Felcloth", [8150] = "Deeprock Salt",
+	[12359] = L["Thorium Bar"], [12363] = L["Arcane Crystal"], [3860] = L["Mithril Bar"], [3575] = L["Iron Bar"],
+	[7082] = L["Essence of Air"], [7078] = L["Essence of Fire"], [7076] = L["Essence of Earth"],
+	[7080] = L["Essence of Water"], [12808] = L["Essence of Undeath"], [12803] = L["Living Essence"],
+	[7077] = L["Heart of Fire"], [14256] = L["Felcloth"], [8150] = L["Deeprock Salt"],
 }
 
 local SPELL_RECIPE = {} -- [spellID] = recipe
@@ -99,7 +100,7 @@ local function itemName(id)
 		local fn = legacyFn("GetItemInfo")
 		if fn then n = (fn(id)) end
 	end
-	return n or ITEM_NAMES[id] or ("item " .. id)
+	return n or ITEM_NAMES[id] or format(L["item %d"], id)
 end
 
 local function itemIcon(id)
@@ -193,11 +194,11 @@ end
 
 local function fmt(readyAt)
 	local rem = readyAt - time()
-	if rem <= 0 then return "|cff60ff60Ready|r" end
+	if rem <= 0 then return L["|cff60ff60Ready|r"] end
 	local d, h, m = floor(rem / 86400), floor(rem % 86400 / 3600), floor(rem % 3600 / 60)
-	if d > 0 then return format("%dd %dh", d, h) end
-	if h > 0 then return format("%dh %02dm", h, m) end
-	return format("%dm", max(m, 1))
+	if d > 0 then return format(L["%dd %dh"], d, h) end
+	if h > 0 then return format(L["%dh %02dm"], h, m) end
+	return format(L["%dm"], max(m, 1))
 end
 
 local function nameOf(c)
@@ -228,8 +229,8 @@ local function matStatus(c, r)
 			end
 		end
 	end
-	if #missingBuf > 0 then return "|cffff6060Missing: " .. tconcat(missingBuf, ", ") .. "|r" end
-	local txt = inBank and "|cffffd24dMats in bank|r" or "|cff60ff60Mats in bags|r"
+	if #missingBuf > 0 then return format(L["|cffff6060Missing: %s|r"], tconcat(missingBuf, ", ")) end
+	local txt = inBank and L["|cffffd24dMats in bank|r"] or L["|cff60ff60Mats in bags|r"]
 	if n ~= huge and n > 1 then txt = txt .. " |cff8d97a5(" .. n .. "x)|r" end
 	return txt
 end
@@ -284,8 +285,8 @@ local function showAlert(list, login, test)
 	local UI = LibStub("BencepoUI-1.0")
 	local lines = {}
 	for i = 1, #list, 2 do lines[#lines + 1] = nameOf(list[i]) .. ": " .. list[i + 1].label end
-	local title = login and "Ready while you were away" or (#lines > 1 and "Cooldowns ready" or "Cooldown ready")
-	if test then title = "Ready alert (test)" end
+	local title = login and L["Ready while you were away"] or (#lines > 1 and L["Cooldowns ready"] or L["Cooldown ready"])
+	if test then title = L["Ready alert (test)"] end
 	UI:PlaySound(db.alertSound, "READY_CHECK")
 	UI:Toast(theme(), {
 		addon = ADDON, key = login and "away" or nil, title = title, lines = lines,
@@ -323,7 +324,7 @@ end
 
 local function announceList(ready)
 	if ready and #ready > 0 then
-		say(tconcat(ready, ", ") .. (#ready > 1 and " are" or " is") .. " ready.")
+		say(format(#ready > 1 and L["%s are ready."] or L["%s is ready."], tconcat(ready, ", ")))
 	end
 end
 
@@ -643,11 +644,11 @@ local function updateLinkStatus()
 		if peerOnline[name] then online[#online + 1] = name end
 	end
 	if n == 0 then
-		linkStatus:SetText("Play two accounts at once? Link them to see both in ProfCD.")
+		linkStatus:SetText(L["Play two accounts at once? Link them to see both in ProfCD."])
 	elseif #online > 0 then
-		linkStatus:SetText("Linked, online: |cff60ff60" .. tconcat(online, ", ") .. "|r")
+		linkStatus:SetText(format(L["Linked, online: |cff60ff60%s|r"], tconcat(online, ", ")))
 	else
-		linkStatus:SetText("Linked (" .. n .. " characters), other account not online")
+		linkStatus:SetText(format(L["Linked (%d characters), other account not online"], n))
 	end
 	unlinkButton:SetShown(n > 0)
 	-- the whole width when Unlink is hidden, so the text is never cut
@@ -696,23 +697,23 @@ end
 local function unlinkAll()
 	for name in pairs(peerOnline) do send(name, "U") end
 	unlinkLocal()
-	say("unlinked the other account.")
+	say(L["unlinked the other account."])
 end
 
 local function requestLink(name)
 	name = shortName(strtrim(name or ""))
 	if not name or name == "" then return end
-	if name:lower() == me.name:lower() then say("that is this character. Enter a character of your other account."); return end
+	if name:lower() == me.name:lower() then say(L["that is this character. Enter a character of your other account."]); return end
 	pendingLink[name:lower()] = true
 	send(name, "L", true) -- loud: a "not playing" error is the answer the player needs here
-	say("asked " .. name .. " to link. Accept it on the other account.")
+	say(format(L["asked %s to link. Accept it on the other account."], name))
 end
 
 local function acceptLink(name)
 	db.peers[name] = true
 	send(name, "A")
 	peerSeen(name)
-	say("linked with " .. name .. ".")
+	say(format(L["linked with %s."], name))
 end
 
 local function onAddonMessage(prefix, msg, channel, sender)
@@ -725,21 +726,21 @@ local function onAddonMessage(prefix, msg, channel, sender)
 		if isPeer(name) then peerOnline[name] = nil; peerSeen(name)
 		else
 			confirm({ key = "link", args = { name }, data = name, cancel = DECLINE, onAccept = acceptLink,
-				text = "%s asks to link ProfCD with this account. While both accounts are played, each sees the cooldowns and mats of the other. Only accept for your own other account." })
+				text = L["%s asks to link ProfCD with this account. While both accounts are played, each sees the cooldowns and mats of the other. Only accept for your own other account."] })
 		end
 		return
 	elseif kind == "A" then
 		if not pendingLink[name:lower()] then return end
 		pendingLink[name:lower()] = nil
 		db.peers[name] = true
-		say("linked with " .. name .. ".")
+		say(format(L["linked with %s."], name))
 	end
 	if not isPeer(name) then return end
 	if kind == "H" then
 		peerOnline[name] = nil; peerSeen(name) -- a new login: send everything again
 	elseif kind == "U" then
 		unlinkLocal()
-		say(name .. " unlinked the other account.")
+		say(format(L["%s unlinked the other account."], name))
 	elseif kind == "D" then
 		peerSeen(name)
 		local seq, i, n, part = msg:match("^D(%d+),(%d+),(%d+):(.*)$")
@@ -793,7 +794,7 @@ local function askLink()
 		if not issecret(n) then target = shortName(n) end
 	end
 	confirm({ key = "linkAsk", edit = { default = target }, onAccept = function(_, name) requestLink(name) end,
-		text = "Link with your other account: name of the character played there (on this realm, same faction)." })
+		text = L["Link with your other account: name of the character played there (on this realm, same faction)."] })
 end
 
 ---------------------------------------------------------------- tooltip
@@ -814,10 +815,10 @@ local function fillTooltip(tt)
 			end
 		end
 	end
-	if not any then tt:AddLine("No profession cooldowns known yet.", 0.6, 0.6, 0.6) end
+	if not any then tt:AddLine(L["No profession cooldowns known yet."], 0.6, 0.6, 0.6) end
 	tt:AddLine(" ")
-	tt:AddLine("|cffffffffClick:|r mats and details", 0.8, 0.8, 0.8)
-	tt:AddLine("|cffffffffDrag:|r move this button", 0.8, 0.8, 0.8)
+	tt:AddLine(L["|cffffffffClick:|r mats and details"], 0.8, 0.8, 0.8)
+	tt:AddLine(L["|cffffffffDrag:|r move this button"], 0.8, 0.8, 0.8)
 end
 
 ---------------------------------------------------------------- window
@@ -859,8 +860,8 @@ local function getRow(i)
 	r.forget:SetScript("OnEnter", function(self)
 		x:SetTextColor(1, 0.4, 0.4)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:AddLine("Forget this character")
-		GameTooltip:AddLine("Removes its cooldowns and mats from ProfCD, e.g. a deleted or renamed character. It comes back when it logs in.", 1, 1, 1, true)
+		GameTooltip:AddLine(L["Forget this character"])
+		GameTooltip:AddLine(L["Removes its cooldowns and mats from ProfCD, e.g. a deleted or renamed character. It comes back when it logs in."], 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
 	r.forget:SetScript("OnLeave", function()
@@ -870,7 +871,7 @@ local function getRow(i)
 	r.forget:SetScript("OnClick", function(self)
 		if self.c then
 			confirm({ key = "forget", args = { self.c.name }, data = self.c, accept = YES, cancel = NO, onAccept = forgetChar,
-				text = "Forget %s? Its cooldowns and mats leave ProfCD until it logs in again." })
+				text = L["Forget %s? Its cooldowns and mats leave ProfCD until it logs in again."] })
 		end
 	end)
 	r.forget:Hide()
@@ -1026,10 +1027,10 @@ end
 -- The table of the Shopping tab (Ben, Dec 26: a table like the Cooldowns list): recipe, mats to
 -- buy, their cost, what the result sells for and the profit, grouped by character. A number
 -- column is as wide as its widest text and the recipe name wraps, so nothing is ever cut.
-local SHOP_HEADS = { "RECIPE", "TO BUY", "BUY COST", "SELLS FOR", "PROFIT" }
+local SHOP_HEADS = { L["RECIPE"], L["TO BUY"], L["BUY COST"], L["SELLS FOR"], L["PROFIT"] }
 local SHOP_MIN = { 0, 80, 80, 80, 90 }
 local SHOP_PAD, SHOP_GAP, SHOP_SLOT = 10, 8, 22
-local NO_PRICE = MUTED .. "no price|r"
+local NO_PRICE = MUTED .. L["no price"] .. "|r"
 local shopView
 
 local function textOn(parent, font, color)
@@ -1065,7 +1066,7 @@ local function buildShopView(sec, UI)
 	v.empty = textOn(card, "GameFontHighlight", T.muted)
 	v.empty:SetPoint("CENTER")
 	v.empty:SetWidth(520)
-	v.empty:SetText("Nothing to buy: every known craft has its mats in the bags or the bank.")
+	v.empty:SetText(L["Nothing to buy: every known craft has its mats in the bags or the bank."])
 	local box = CreateFrame("Frame", nil, sec, "BackdropTemplate")
 	box:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
 	UI:Paint(box, T.well, 1)
@@ -1078,7 +1079,7 @@ local function buildShopView(sec, UI)
 	v.total:SetPoint("CENTER")
 	v.foot = textOn(sec, "GameFontHighlightSmall", T.muted)
 	v.foot:SetPoint("TOP", box, "BOTTOM", 0, -8)
-	v.foot:SetText("Mats for one craft each. Profit: sale after the 5% cut minus all mats.")
+	v.foot:SetText(L["Mats for one craft each. Profit: sale after the 5% cut minus all mats."])
 	return v
 end
 
@@ -1098,7 +1099,7 @@ local function shopSlot(row, i)
 		if not m then return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:AddLine(m.count .. "x " .. itemName(m.id))
-		GameTooltip:AddLine(m.cost and LibStub("BencepoUI-1.0"):Coins(m.cost) or "no price", 1, 1, 1)
+		GameTooltip:AddLine(m.cost and LibStub("BencepoUI-1.0"):Coins(m.cost) or L["no price"], 1, 1, 1)
 		GameTooltip:Show()
 	end)
 	s:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1154,7 +1155,7 @@ local function fillShopView(v, UI, groups, total, unpriced)
 			if e.unpriced == 0 then
 				row.cost:SetText(coins(e.cost))
 			elseif e.cost > 0 then
-				row.cost:SetText(coins(e.cost) .. "\n" .. MUTED .. "+ no price|r")
+				row.cost:SetText(coins(e.cost) .. "\n" .. MUTED .. L["+ no price"] .. "|r")
 			else
 				row.cost:SetText(NO_PRICE)
 			end
@@ -1236,8 +1237,8 @@ local function fillShopView(v, UI, groups, total, unpriced)
 	for i = n + 1, #v.rows do v.rows[i].frame:Hide() end
 	v.card:SetHeight(y + 1)
 	if none then return 8 + y + 1 + 8 end
-	local sum = MUTED .. "Total to buy|r  " .. coins(total)
-	if unpriced > 0 then sum = sum .. "  " .. MUTED .. unpriced .. " without a price|r" end
+	local sum = MUTED .. L["Total to buy"] .. "|r  " .. coins(total)
+	if unpriced > 0 then sum = sum .. "  " .. MUTED .. format(L["%d without a price"], unpriced) .. "|r" end
 	v.total:SetText(sum)
 	v.foot:SetWidth(cardW)
 	-- card, gap, total box, gap, footnote, gap
@@ -1271,8 +1272,8 @@ drawWindow = function()
 	local i, y = 0, 0
 	for _, c in ipairs(charList(db.showAlts)) do
 		if next(c.cds) then
-			local sub = c == me and "this character" or ("as of " .. date("%d.%m. %H:%M", c.seen or 0))
-			if c.linked then sub = sub .. ", other account" end
+			local sub = c == me and L["this character"] or format(L["as of %s"], date("%d.%m. %H:%M", c.seen or 0))
+			if c.linked then sub = format(L["%s, other account"], sub) end
 			i = i + 1
 			y = placeRow(i, y, "char", nil, nameOf(c) .. "  |cff8d97a5" .. sub .. "|r", nil, nil, c ~= me and c or nil)
 			for _, cd in ipairs(TRACKED) do
@@ -1287,7 +1288,7 @@ drawWindow = function()
 	end
 	if i == 0 then
 		i = 1
-		y = placeRow(i, y, "char", nil, "|cff8d97a5No profession cooldowns known yet. Log in once with each crafter.|r")
+		y = placeRow(i, y, "char", nil, L["|cff8d97a5No profession cooldowns known yet. Log in once with each crafter.|r"])
 	end
 	for j = i + 1, #rows do
 		local r = rows[j]
@@ -1317,14 +1318,14 @@ local function ensureMacro(force)
 	if db.macroMade and not force then return end
 	if InCombatLockdown() then macroPending, macroForce = true, macroForce or force; return end
 	if GetNumMacros() >= (MAX_ACCOUNT_MACROS or 120) then
-		say("no free account macro slot. Type /pcd to open the window.")
+		say(L["no free account macro slot. Type /pcd to open the window."])
 		return
 	end
 	local ok = pcall(CreateMacro, MACRO_NAME, "INV_Misc_PocketWatch_01", "/pcd", nil)
 	if not ok then ok = pcall(CreateMacro, MACRO_NAME, "INV_MISC_QUESTIONMARK", "/pcd", nil) end
 	if ok then
 		db.macroMade = true
-		say("created the macro \"" .. MACRO_NAME .. "\" (/macro, general tab). Put it on a bar: one click opens the window, the next closes it.")
+		say(format(L["created the macro \"%s\" (/macro, general tab). Put it on a bar: one click opens the window, the next closes it."], MACRO_NAME))
 	end
 end
 
@@ -1340,28 +1341,28 @@ local function buildWindow()
 	-- colours of the logo family with ProfCD's green; the player's style (Appearance) on top
 	local THEME = UI:ApplyStyle({ accent = ACCENT }, db.style, UI:Look(db))
 	win = UI:CreateWindow({
-		name = "ProfCDWindow", title = "ProfCD", addon = "ProfCD", subtitle = "profession cooldowns",
+		name = "ProfCDWindow", title = "ProfCD", addon = "ProfCD", subtitle = L["profession cooldowns"],
 		width = 580, height = 200, theme = THEME, db = db, posKey = "winPos",
 		bugUrl = BUG_URL, tabs = true, site = "https://bencepo.github.io/profcd/",
 		onShow = function() scan(); drawWindow() end,
 	})
 	-- tabs (BencepoUI 33), in this order; the sections below pick theirs with win:Tab(key)
-	for _, t in ipairs({ { "cds", "Cooldowns", "hourglass" }, { "shop", "Shopping", "basket" },
-		{ "link", "Linked account", "link" }, { "look", "Look", "palette" } }) do
+	for _, t in ipairs({ { "cds", L["Cooldowns"], "hourglass" }, { "shop", L["Shopping"], "basket" },
+		{ "link", L["Linked account"], "link" }, { "look", L["Look"], "palette" } }) do
 		win:Tab(t[1], t[2], t[3])
 	end
 	-- the Cooldowns tab in two pages (BencepoUI 34, Ben's design A): the list, and its alerts, so a long
 	-- list never pushes them out of the window. Menu audit (Dec 25): the page "Options" became "Alerts"
 	-- (its minimap switch is on Look, "Show other characters" above the list); a saved page follows.
 	if type(db.uiPage) == "table" and db.uiPage.cds == "options" then db.uiPage.cds = "alerts" end
-	local cdPages = win:Tab("cds"):SubTabs({ { "list", "List", "hourglass" }, { "alerts", "Alerts", "bell" } })
+	local cdPages = win:Tab("cds"):SubTabs({ { "list", L["List"], "hourglass" }, { "alerts", L["Alerts"], "bell" } })
 	-- always visible: the cooldown list, with the switch that changes what it shows above it
 	local box = cdPages.list:Banner(158)
 	-- the list sits on a card (crest windows draw no box around the banner)
 	UI:Paint(box, win.T.panel, 1)
 	box:SetBackdropBorderColor(win.T.line[1], win.T.line[2], win.T.line[3], 1)
 	scrollFrame = CreateFrame("ScrollFrame", nil, box, "UIPanelScrollFrameTemplate")
-	box:Check(12, -4, "Show other characters", "Cooldowns and mats of your other characters, as of their last login.",
+	box:Check(12, -4, L["Show other characters"], L["Cooldowns and mats of your other characters, as of their last login."],
 		function() return db.showAlts end, function(v) db.showAlts = v; drawWindow() end)
 	scrollFrame:SetPoint("TOPLEFT", 4, -32)
 	scrollFrame:SetPoint("TOPRIGHT", -24, -32)
@@ -1374,27 +1375,27 @@ local function buildWindow()
 	-- collapsible sections, all closed at first
 	-- shopping list: closed at first like the others, filled while open
 	win:Tab("shop")
-	local sec = win:Section("shopping", "Shopping list", 40, "basket")
+	local sec = win:Section("shopping", L["Shopping list"], 40, "basket")
 	shopSec = sec
 	win:OnRefresh(function() if updateShopping() then win:Relayout() end end)
 
-	sec = cdPages.alerts:Section("chat", "Chat notice", 32, "list")
-	sec:Check(16, -8, "Chat notice when ready", "A line in the chat when a cooldown of this character is ready.",
+	sec = cdPages.alerts:Section("chat", L["Chat notice"], 32, "list")
+	sec:Check(16, -8, L["Chat notice when ready"], L["A line in the chat when a cooldown of this character is ready."],
 		function() return db.notify end, function(v) db.notify = v; scheduleReady() end)
 
-	sec = cdPages.alerts:Section("alert", "Ready alert", 198, "bell")
-	sec:Check(16, -8, "Ready alert", "A message on screen, with a sound, when a cooldown of a character of this account is ready. At login one message lists what became ready while you were away. Move it in Edit Mode.",
+	sec = cdPages.alerts:Section("alert", L["Ready alert"], 198, "bell")
+	sec:Check(16, -8, L["Ready alert"], L["A message on screen, with a sound, when a cooldown of a character of this account is ready. At login one message lists what became ready while you were away. Move it in Edit Mode."],
 		function() return db.alert end, function(v)
 			db.alert = v
 			if v then collectAlerts(false, true) end
 			scheduleReady()
 		end)
-	local sound = sec:Dropdown(200, -6, "Sound", 170, UI:SoundChoices(), function() return db.alertSound end, function(v)
+	local sound = sec:Dropdown(200, -6, L["Sound"], 170, UI:SoundChoices(), function() return db.alertSound end, function(v)
 		db.alertSound = v
 		UI:PlaySound(v)
-	end, "Played with the ready alert.")
-	local test = sec:Button("Test", 70, function() showAlert({ me, TRACKED[1] }, false, true) end,
-		"Shows a sample alert with its sound.")
+	end, L["Played with the ready alert."])
+	local test = sec:Button(L["Test"], 70, function() showAlert({ me, TRACKED[1] }, false, true) end,
+		L["Shows a sample alert with its sound."])
 	-- right of the sound box, on its vertical centre: it follows the box when a long sound name
 	-- widens it
 	test:SetPoint("LEFT", sound, "RIGHT", 10, 0)
@@ -1410,10 +1411,10 @@ local function buildWindow()
 			end
 		end
 	end)
-	sec:Text(16, -62, "Alert for:", 200)
+	sec:Text(16, -62, L["Alert for:"], 200)
 	for i, cd in ipairs(TRACKED) do
 		local col, row = (i - 1) % 3, floor((i - 1) / 3)
-		sec:Check(16 + col * 184, -82 - row * 22, (cd.label:gsub("^Transmute: ", "")), nil,
+		sec:Check(16 + col * 184, -82 - row * 22, cd.short or cd.label, nil,
 			function() return not db.alertOff[cd.key] end, function(v)
 				db.alertOff[cd.key] = (not v) or nil
 				if v then collectAlerts(false, true) end
@@ -1422,32 +1423,32 @@ local function buildWindow()
 	end
 
 	win:Tab("link")
-	sec = win:Section("link", "Linked account", 36, "link")
-	local link = sec:Button("Link other account", 140, askLink,
-		"Play two accounts at the same time? Link them once and each sees the cooldowns and mats of the other's characters while both are online. Target a character of the other account first to fill in its name.")
+	sec = win:Section("link", L["Linked account"], 36, "link")
+	local link = sec:Button(L["Link other account"], 140, askLink,
+		L["Play two accounts at the same time? Link them once and each sees the cooldowns and mats of the other's characters while both are online. Target a character of the other account first to fill in its name."])
 	link:SetPoint("TOPLEFT", 16, -8)
 	linkStatus = sec:Text(166, -14, "", 398)
-	unlinkButton = sec:Button("Unlink", 70, function()
+	unlinkButton = sec:Button(L["Unlink"], 70, function()
 		confirm({ key = "unlink", accept = YES, cancel = NO, onAccept = unlinkAll,
-			text = "Unlink the other account? Its characters leave ProfCD on both accounts." })
+			text = L["Unlink the other account? Its characters leave ProfCD on both accounts."] })
 	end,
-		"Removes the link and the characters of the other account, on both accounts.")
+		L["Removes the link and the characters of the other account, on both accounts."])
 	unlinkButton:SetPoint("TOPRIGHT", -16, -8)
 	updateLinkStatus()
 
 	win:Tab("look")
-	sec = win:Section("style", "Window", 56, "palette")
+	sec = win:Section("style", L["Window"], 56, "palette")
 	local function currentStyle() return db.style or "logo" end
-	sec:Dropdown(16, -6, "Style", 200, UI:StyleChoices(), currentStyle, function(v)
+	sec:Dropdown(16, -6, L["Style"], 200, UI:StyleChoices(), currentStyle, function(v)
 		if v == currentStyle() then return end
 		db.style = v
 		UI:AskReload()
-	end, "Colours of ProfCD's window. Applies after reloading the interface.")
-	sec:Text(270, -10, "A new style applies after reloading the interface (/reload).", 280)
+	end, L["Colours of ProfCD's window. Applies after reloading the interface."])
+	sec:Text(270, -10, L["A new style applies after reloading the interface (/reload)."], 280)
 	sec:WindowLook(UI:Look(db))
 	-- the minimap switch sits here in every Bencepo addon (menu audit, Dec 25)
-	sec = win:Section("general", "General", 32, "gear")
-	sec:Check(16, -8, "Minimap button", 'Show the ProfCD button at the minimap. Turned off, a macro "ProfCD" is made for you: one click opens this window, the next closes it. /pcd works too.',
+	sec = win:Section("general", L["General"], 32, "gear")
+	sec:Check(16, -8, L["Minimap button"], L["Show the ProfCD button at the minimap. Turned off, a macro \"ProfCD\" is made for you: one click opens this window, the next closes it. /pcd works too."],
 		function() return db.showMinimap end, function(v) db.showMinimap = v; applyMinimap(true) end)
 	win:Footer()
 
@@ -1508,7 +1509,7 @@ SlashCmdList.PROFCD = function(msg)
 				removed = true
 			end
 		end
-		say(removed and ("forgot " .. arg .. ".") or ("no other character named " .. arg .. "."))
+		say(format(removed and L["forgot %s."] or L["no other character named %s."], arg))
 		drawWindow()
 	elseif cmd == "minimap" then
 		db.showMinimap = not db.showMinimap

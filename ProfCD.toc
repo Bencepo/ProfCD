@@ -1,6 +1,7 @@
 ## Interface: 16001
 ## Title: ProfCD
 ## Notes: Profession cooldowns at a glance: hover the minimap button for the timers of all your characters, click it to see which crafts you have the mats for.
+## Notes-deDE: Berufs-Abklingzeiten auf einen Blick: Maus über den Minikarten-Button zeigt die Timer aller Charaktere, ein Klick zeigt, wofür du Material hast.
 ## Author: Bencepo
 ## Version: @project-version@
 ## X-Website: https://bencepo.github.io/profcd/
@@ -16,5 +17,7 @@ Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
 Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
 Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
 Libs\BencepoUI\BencepoUI.lua
+Locales.lua
+Locales.deDE.lua
 WhatsNew.lua
 ProfCD.lua

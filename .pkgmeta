@@ -8,6 +8,7 @@ ignore:
   - .luarc.json
   - media
   - tests
+  - tools
 
 manual-changelog:
   filename: CHANGELOG.md
