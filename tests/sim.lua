@@ -20,13 +20,25 @@ local function advance(sec)
 	clock = target
 end
 
+local allObjs = {} -- every frame, texture and font string made, in order
 local function anyObj()
 	local o = {}
+	allObjs[#allObjs + 1] = o
 	return setmetatable(o, { __index = function(_, k)
 		if not k:match("^%u") then return nil end
 		return function(self, ...)
 			if k == "SetScript" then rawset(self, "_script_" .. select(1, ...), select(2, ...)) end
-			if k == "CreateFontString" or k == "CreateTexture" then return anyObj() end
+			if k == "CreateFontString" or k == "CreateTexture" then
+				local r = anyObj()
+				rawset(r, "parent", self)
+				return r
+			end
+			if k == "SetText" then rawset(self, "text", tostring((...))) end
+			if k == "SetShown" then rawset(self, "hidden", not (...)) end
+			if k == "Show" then rawset(self, "hidden", false) end
+			if k == "Hide" then rawset(self, "hidden", true) end
+			if k == "GetStringWidth" then return 6 * #(rawget(self, "text") or "") end
+			if k == "GetStringHeight" then return 12 end
 			if k == "IsShown" then return false end
 			return nil
 		end
@@ -75,8 +87,9 @@ local function newClient(name, guid, spells)
 			return tk
 		end,
 	}
-	env.CreateFrame = function()
+	env.CreateFrame = function(_, _, parent)
 		local f = anyObj()
+		rawset(f, "parent", parent)
 		frames[#frames + 1] = f
 		return f
 	end
@@ -355,6 +368,20 @@ advance(7200)
 check(not noticeSaid("Gold is ready"), "no notice with the chat notice off")
 notee.logout()
 
+-- the texts the Shopping table shows in section sec, in the order they were made
+local function shown(sec)
+	local out = {}
+	for _, o in ipairs(allObjs) do
+		local p, ok = o, rawget(o, "text") ~= nil
+		while p and p ~= sec do
+			if rawget(p, "hidden") then ok = false end
+			p = rawget(p, "parent")
+		end
+		if ok and p == sec then out[#out + 1] = o.text end
+	end
+	return table.concat(out, ";")
+end
+
 -- Shopping list: missing mats for one craft, prices from VendorFloor, else Auctionator, profit after the cut
 local shopper = newClient("Shopper", "Player-5000-0000EEEE", { [17187] = 0, [18560] = 0 })
 shopper.counts = { [12363] = 0, [14256] = 1 } -- no Arcane Crystal, one of two Felcloth
@@ -371,20 +398,18 @@ end } } }
 shopper.login({}); advance(10)
 shopper.env.SlashCmdList.PROFCD("")
 local shop = shopper.sections.shopping
-check(shop and shop.text and rawget(shop.text, "text") == nil, "the shopping list stays empty while its section is closed")
+check(shop and shown(shop) == "", "the shopping list stays empty while its section is closed")
 shop.open, shopper.winShown = true, true
 shopper.refresh()
-local txt = shop.text.text or ""
-check(txt:find("Transmute: Arcanite: 1x Arcane Crystal 1100c", 1, true) ~= nil, "Arcane Crystal to buy at VendorFloor's median price")
--- 50000 * 0.95 - (300 + 1100) = 46100
-check(txt:find("profit|r |cff60ff6046100c", 1, true) ~= nil, "profit after the 5% cut from the Auctionator price of the bar")
-check(txt:find("Mooncloth: 1x Felcloth |cff8d97a5no price", 1, true) ~= nil, "a failing price source shows no price")
-check(not txt:find("Mooncloth: 1x Felcloth [^\n]*profit"), "no profit without all prices")
-check(txt:find("Total: 1100c|cff8d97a5 (1 without a price)", 1, true) ~= nil, "total and the count without a price")
-check(shop.h == 140, "the section grows with its text (" .. tostring(shop.h) .. ")")
+local txt = shown(shop)
+-- a row reads: name, cost, sells, profit
+check(txt:find("Arcanite;1100c;50000c;46100c |T", 1, true) ~= nil, "cost at VendorFloor's median, sale and profit after the 5% cut from Auctionator")
+check(txt:find("Mooncloth;|cff8d97a5no price|r;|cff8d97a5no price|r;|cff8d97a5no price|r", 1, true) ~= nil, "a failing price source shows no price, and no profit")
+check(txt:find("Total to buy|r  1100c  |cff8d97a51 without a price|r", 1, true) ~= nil, "total and the count without a price")
+check(shop.h == 193, "the section grows with its rows (" .. tostring(shop.h) .. ")")
 shopper.counts = { [12363] = 2, [14256] = 4 }
 shopper.fire("BAG_UPDATE_DELAYED"); advance(2)
-check((shop.text.text or ""):find("Nothing to buy", 1, true) ~= nil, "nothing to buy once the mats are there")
+check(shown(shop):find("Nothing to buy", 1, true) ~= nil, "nothing to buy once the mats are there")
 shopper.logout()
 
 -- VendorFloor's API (VendorFloorAPI, mocked) leads over VendorFloorDB; its PricesUpdated fills the shown list again
@@ -401,17 +426,17 @@ vfShop.env.SlashCmdList.PROFCD("")
 local vs = vfShop.sections.shopping
 vs.open, vfShop.winShown = true, true
 vfShop.refresh()
-check((vs.text.text or ""):find("1x Arcane Crystal 900c", 1, true) ~= nil, "Arcane Crystal at the usual price of VendorFloor's API")
+check(shown(vs):find("Arcanite;900c;", 1, true) ~= nil, "Arcane Crystal at the usual price of VendorFloor's API")
 vfPrice[12363] = 1500
 vfCbs.PricesUpdated[2]()
-check((vs.text.text or ""):find("1x Arcane Crystal 1500c", 1, true) ~= nil, "PricesUpdated fills the shown list again")
+check(shown(vs):find("Arcanite;1500c;", 1, true) ~= nil, "PricesUpdated fills the shown list again")
 vfPrice[12363] = nil
 vfCbs.PricesUpdated[2]()
-check((vs.text.text or ""):find("1x Arcane Crystal 1100c", 1, true) ~= nil, "no API price: VendorFloorDB as before")
+check(shown(vs):find("Arcanite;1100c;", 1, true) ~= nil, "no API price: VendorFloorDB as before")
 vfShop.env.VendorFloorAPI.version = 0
 vfPrice[12363] = 1500
 vfCbs.PricesUpdated[2]()
-check((vs.text.text or ""):find("1x Arcane Crystal 1100c", 1, true) ~= nil, "an API older than version 1 is not used")
+check(shown(vs):find("Arcanite;1100c;", 1, true) ~= nil, "an API older than version 1 is not used")
 vfShop.logout()
 
 -- Ready alert: a toast for every character of this account, one list at login, once per ready time

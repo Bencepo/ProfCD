@@ -80,7 +80,7 @@ for _, cd in ipairs(TRACKED) do
 end
 
 local db, me, myRealm, myServer, win, scrollFrame, scrollChild, LDBIcon
-local readyTimer, queueScan, queuePush, linkStatus, unlinkButton, shopSec, shopText
+local readyTimer, queueScan, queuePush, linkStatus, unlinkButton, shopSec
 
 ---------------------------------------------------------------- helpers
 -- Older API functions, used only where the C_ namespaces are missing (looked up by name,
@@ -968,10 +968,16 @@ local function priceOf(id) return vfApiPrice(id) or vendorFloorPrice(id) or auct
 
 local MUTED = "|cff8d97a5"
 
--- One recipe of one character: what to buy (text parts), their cost, how many lack a price,
--- and the profit of a craft (nil when a price is missing).
-local function shoppingFor(c, r, coins)
-	local buy, cost, unpriced = {}, 0, 0
+-- The mark next to a profit: a small green arrow up, or a red one down for a loss (the game's
+-- coins have no minus).
+local ARROW = "|TInterface\\AddOns\\ProfCD\\Libs\\BencepoUI\\art\\chevron_down:12:12:0:0:32:32:0:32:%d:%d:%d:%d:%d|t"
+local GAIN = ARROW:format(32, 0, 108, 197, 140) -- the texture points down: flipped
+local LOSS = ARROW:format(0, 32, 230, 92, 80)
+
+-- One recipe of one character: the mats to buy, their cost, how many lack a price, what the
+-- result sells for and the profit of a craft (both nil when a price is missing).
+local function shoppingFor(c, r)
+	local mats, cost, unpriced = {}, 0, 0
 	---@type number|nil
 	local matCost = 0 -- all mats of one craft; nil once a price is missing
 	for _, rg in ipairs(reagentsOf(r)) do
@@ -980,54 +986,270 @@ local function shoppingFor(c, r, coins)
 		local p, short = priceOf(id), need - (m and m[2] or 0)
 		matCost = matCost and p and matCost + p * need
 		if short > 0 then
-			buy[#buy + 1] = short .. "x " .. itemName(id) .. " " .. (p and coins(p * short) or (MUTED .. "no price|r"))
+			mats[#mats + 1] = { id = id, count = short, cost = p and p * short }
 			if p then cost = cost + p * short else unpriced = unpriced + 1 end
 		end
 	end
 	local res = resultOf(r)
 	local rp = res and priceOf(res[1])
+	local sells = rp and floor(rp * res[2] + 0.5)
 	local profit = rp and matCost and floor(rp * res[2] * AH_CUT - matCost + 0.5)
-	return buy, cost, unpriced, profit
+	return mats, cost, unpriced, sells, profit
 end
 
 -- What to buy for one craft of each known recipe whose mats are missing (bags + bank), per
--- character of this account (not the linked one's), with the cost, the profit of a craft
--- (result after the cut minus all its mats) where every price is known, and the total.
-local function shoppingText(coins)
-	local out, total, unpriced = {}, 0, 0
+-- character of this account (not the linked one's), and the total.
+local function shoppingData()
+	local groups, total, unpriced = {}, 0, 0
 	for _, c in ipairs(charList(db.showAlts)) do
-		local named = false
+		local group
 		for _, cd in ipairs(TRACKED) do
 			for _, r in ipairs(cd.recipes) do
 				if not c.linked and c.known[r.id] then
-					local buy, cost, nop, profit = shoppingFor(c, r, coins)
-					if #buy > 0 then
-						if not named then out[#out + 1] = nameOf(c); named = true end
-						total, unpriced = total + cost, unpriced + nop
-						local line = "   " .. cd.label .. ": " .. tconcat(buy, ", ")
-						if profit then
-							line = line .. MUTED .. ", profit|r " .. (profit < 0 and "|cffff6060" or "|cff60ff60") .. coins(profit) .. "|r"
+					local mats, cost, nop, sells, profit = shoppingFor(c, r)
+					if #mats > 0 then
+						if not group then
+							group = { name = nameOf(c) }
+							groups[#groups + 1] = group
 						end
-						out[#out + 1] = line
+						total, unpriced = total + cost, unpriced + nop
+						group[#group + 1] = { icon = cd.icon, label = r.label, mats = mats, cost = cost,
+							unpriced = nop, sells = sells, profit = profit }
 					end
 				end
 			end
 		end
 	end
-	if #out == 0 then return MUTED .. "Nothing to buy: every known craft has its mats in the bags or the bank.|r" end
-	local sum = "Total: " .. coins(total)
-	if unpriced > 0 then sum = sum .. MUTED .. " (" .. unpriced .. " without a price)|r" end
-	out[#out + 1] = sum
-	return tconcat(out, "\n")
+	return groups, total, unpriced
+end
+
+-- The table of the Shopping tab (Ben, Dec 26: a table like the Cooldowns list): recipe, mats to
+-- buy, their cost, what the result sells for and the profit, grouped by character. A number
+-- column is as wide as its widest text and the recipe name wraps, so nothing is ever cut.
+local SHOP_HEADS = { "RECIPE", "TO BUY", "BUY COST", "SELLS FOR", "PROFIT" }
+local SHOP_MIN = { 0, 80, 80, 80, 90 }
+local SHOP_PAD, SHOP_GAP, SHOP_SLOT = 10, 8, 22
+local NO_PRICE = MUTED .. "no price|r"
+local shopView
+
+local function textOn(parent, font, color)
+	local fs = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlight")
+	if color then fs:SetTextColor(color[1], color[2], color[3]) end
+	return fs
+end
+
+local function lineOn(parent)
+	local t = parent:CreateTexture(nil, "BORDER")
+	local c = win.T.line
+	t:SetColorTexture(c[1], c[2], c[3], 1)
+	t:SetHeight(1)
+	t:SetPoint("TOPLEFT", 1, 0)
+	t:SetPoint("TOPRIGHT", -1, 0)
+	return t
+end
+
+local function buildShopView(sec, UI)
+	local T = win.T
+	local v = { sec = sec, rows = {}, heads = {} }
+	local card = CreateFrame("Frame", nil, sec, "BackdropTemplate")
+	card:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+	UI:Paint(card, T.panel, 1)
+	card:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1)
+	card:SetPoint("TOPLEFT", sec, "TOPLEFT", 12, -8)
+	card:SetPoint("TOPRIGHT", sec, "TOPRIGHT", -12, -8)
+	v.card = card
+	for i, title in ipairs(SHOP_HEADS) do
+		v.heads[i] = textOn(card, "GameFontHighlightSmall", T.muted)
+		v.heads[i]:SetText(title)
+	end
+	v.empty = textOn(card, "GameFontHighlight", T.muted)
+	v.empty:SetPoint("CENTER")
+	v.empty:SetWidth(520)
+	v.empty:SetText("Nothing to buy: every known craft has its mats in the bags or the bank.")
+	local box = CreateFrame("Frame", nil, sec, "BackdropTemplate")
+	box:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+	UI:Paint(box, T.well, 1)
+	box:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1)
+	box:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -8)
+	box:SetPoint("TOPRIGHT", card, "BOTTOMRIGHT", 0, -8)
+	box:SetHeight(32)
+	v.box = box
+	v.total = textOn(box, "GameFontHighlight", T.text)
+	v.total:SetPoint("CENTER")
+	v.foot = textOn(sec, "GameFontHighlightSmall", T.muted)
+	v.foot:SetPoint("TOP", box, "BOTTOM", 0, -8)
+	v.foot:SetText("Mats for one craft each. Profit: sale after the 5% cut minus all mats.")
+	return v
+end
+
+local function shopSlot(row, i)
+	local s = row.slots[i]
+	if s then return s end
+	s = CreateFrame("Frame", nil, row.frame)
+	s:SetSize(SHOP_SLOT, SHOP_SLOT)
+	s:EnableMouse(true)
+	s.icon = s:CreateTexture(nil, "ARTWORK")
+	s.icon:SetAllPoints()
+	s.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	s.count = s:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+	s.count:SetPoint("BOTTOMRIGHT", 4, -3)
+	s:SetScript("OnEnter", function(self)
+		local m = self.mat
+		if not m then return end
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:AddLine(m.count .. "x " .. itemName(m.id))
+		GameTooltip:AddLine(m.cost and LibStub("BencepoUI-1.0"):Coins(m.cost) or "no price", 1, 1, 1)
+		GameTooltip:Show()
+	end)
+	s:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	row.slots[i] = s
+	return s
+end
+
+local function shopRow(v, n)
+	local row = v.rows[n]
+	if row then return row end
+	local f = CreateFrame("Frame", nil, v.card)
+	row = { frame = f, slots = {} }
+	row.shade = f:CreateTexture(nil, "BACKGROUND")
+	row.shade:SetPoint("TOPLEFT", 1, 0)
+	row.shade:SetPoint("BOTTOMRIGHT", -1, 0)
+	row.shade:SetColorTexture(0, 0, 0, 0.3)
+	lineOn(f)
+	row.icon = f:CreateTexture(nil, "ARTWORK")
+	row.icon:SetSize(24, 24)
+	row.icon:SetPoint("LEFT", SHOP_PAD, 0)
+	row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	row.name = textOn(f, "GameFontHighlight", win.T.text)
+	row.name:SetJustifyH("LEFT")
+	row.name:SetWordWrap(true)
+	row.cost = textOn(f, "GameFontHighlight", win.T.text)
+	row.sells = textOn(f, "GameFontHighlight", win.T.text)
+	row.profit = textOn(f, "GameFontNormal", win.T.text)
+	v.rows[n] = row
+	return row
+end
+
+-- Fills the table; returns the height it takes in the section.
+local function fillShopView(v, UI, groups, total, unpriced)
+	local coins = function(copper) return UI:Coins(copper) end
+	local width = tonumber(v.sec:GetWidth()) or 0
+	if width <= 0 then width = 580 end
+	local cardW = width - 24
+	-- texts first: the columns are measured from them
+	local col = { unpack(SHOP_MIN) }
+	local function fit(i, fs) col[i] = max(col[i], floor((tonumber(fs:GetStringWidth()) or 0) + 6.5)) end
+	for i = 2, 5 do fit(i, v.heads[i]) end
+	local list, n = {}, 0
+	for _, group in ipairs(groups) do
+		n = n + 1
+		local row = shopRow(v, n)
+		row.name:SetText(group.name)
+		list[#list + 1] = { row = row }
+		for _, e in ipairs(group) do
+			n = n + 1
+			row = shopRow(v, n)
+			row.name:SetText(e.label)
+			row.icon:SetTexture(itemIcon(e.icon))
+			if e.unpriced == 0 then
+				row.cost:SetText(coins(e.cost))
+			elseif e.cost > 0 then
+				row.cost:SetText(coins(e.cost) .. "\n" .. MUTED .. "+ no price|r")
+			else
+				row.cost:SetText(NO_PRICE)
+			end
+			row.sells:SetText(e.sells and coins(e.sells) or NO_PRICE)
+			local p = e.profit
+			if p then
+				local mark = p < 0 and (" " .. LOSS) or p > 0 and (" " .. GAIN) or ""
+				row.profit:SetText(coins(p < 0 and -p or p) .. mark)
+			else
+				row.profit:SetText(NO_PRICE)
+			end
+			col[2] = max(col[2], #e.mats * (SHOP_SLOT + SHOP_GAP))
+			fit(3, row.cost); fit(4, row.sells); fit(5, row.profit)
+			list[#list + 1] = { row = row, e = e }
+		end
+	end
+	-- centre of each number column, from the right edge
+	local cx, right = {}, SHOP_PAD
+	for i = 5, 2, -1 do
+		cx[i] = right + col[i] / 2
+		right = right + col[i] + SHOP_GAP
+	end
+	local nameX = SHOP_PAD + 24 + SHOP_GAP
+	local nameW = max(60, cardW - nameX - right)
+
+	local none = #list == 0
+	v.empty:SetShown(none)
+	v.box:SetShown(not none)
+	v.foot:SetShown(not none)
+	for i, head in ipairs(v.heads) do
+		head:ClearAllPoints()
+		if i == 1 then
+			head:SetPoint("LEFT", v.card, "TOPLEFT", SHOP_PAD, -13)
+		else
+			head:SetPoint("CENTER", v.card, "TOPRIGHT", -cx[i], -13)
+		end
+		head:SetShown(not none)
+	end
+
+	local y = none and 48 or 26
+	for _, it in ipairs(list) do
+		local row, e = it.row, it.e
+		local f = row.frame
+		row.shade:SetShown(not e)
+		row.icon:SetShown(e ~= nil)
+		row.cost:SetShown(e ~= nil)
+		row.sells:SetShown(e ~= nil)
+		row.profit:SetShown(e ~= nil)
+		row.name:ClearAllPoints()
+		row.name:SetPoint("LEFT", f, "LEFT", e and nameX or SHOP_PAD, 0)
+		row.name:SetWidth(e and nameW or cardW - 2 * SHOP_PAD)
+		local h = 22
+		if e then
+			h = max(e.unpriced > 0 and e.cost > 0 and 40 or 34, floor((tonumber(row.name:GetStringHeight()) or 0) + 14))
+			for i, fs in ipairs({ row.cost, row.sells, row.profit }) do
+				fs:ClearAllPoints()
+				fs:SetPoint("CENTER", f, "RIGHT", -cx[i + 2], 0)
+			end
+		end
+		local mats = e and e.mats or {}
+		local x = cx[2] + (#mats * (SHOP_SLOT + SHOP_GAP) - SHOP_GAP) / 2
+		for i, m in ipairs(mats) do
+			local s = shopSlot(row, i)
+			s.mat = m
+			s.icon:SetTexture(itemIcon(m.id))
+			s.count:SetText(m.count)
+			s:ClearAllPoints()
+			s:SetPoint("LEFT", f, "RIGHT", -x + (i - 1) * (SHOP_SLOT + SHOP_GAP), 0)
+			s:Show()
+		end
+		for i = #mats + 1, #row.slots do row.slots[i]:Hide() end
+		f:ClearAllPoints()
+		f:SetPoint("TOPLEFT", v.card, "TOPLEFT", 0, -y)
+		f:SetPoint("TOPRIGHT", v.card, "TOPRIGHT", 0, -y)
+		f:SetHeight(h)
+		f:Show()
+		y = y + h
+	end
+	for i = n + 1, #v.rows do v.rows[i].frame:Hide() end
+	v.card:SetHeight(y + 1)
+	if none then return 8 + y + 1 + 8 end
+	local sum = MUTED .. "Total to buy|r  " .. coins(total)
+	if unpriced > 0 then sum = sum .. "  " .. MUTED .. unpriced .. " without a price|r" end
+	v.total:SetText(sum)
+	v.foot:SetWidth(cardW)
+	-- card, gap, total box, gap, footnote, gap
+	return 8 + y + 1 + 8 + 32 + 8 + floor((tonumber(v.foot:GetStringHeight()) or 12) + 0.5) + 8
 end
 
 -- Fills the section while it is open; returns true when its height changed.
 local function updateShopping()
 	if not (shopSec and shopSec.open) then return false end
 	local UI = LibStub("BencepoUI-1.0")
-	shopText:SetText(MUTED .. "Mats for one craft each, prices from VendorFloor or Auctionator.|r\n\n"
-		.. shoppingText(function(copper) return UI:Coins(copper) end))
-	local h = floor((shopText:GetStringHeight() or 0) + 20)
+	shopView = shopView or buildShopView(shopSec, UI)
+	local h = floor(fillShopView(shopView, UI, shoppingData()))
 	if h == shopSec.h then return false end
 	shopSec.h = h
 	return true
@@ -1154,9 +1376,6 @@ local function buildWindow()
 	win:Tab("shop")
 	local sec = win:Section("shopping", "Shopping list", 40, "basket")
 	shopSec = sec
-	shopText = sec:Text(16, -10, "", 520)
-	shopText:SetTextColor(win.T.text[1], win.T.text[2], win.T.text[3])
-	shopText:SetSpacing(2)
 	win:OnRefresh(function() if updateShopping() then win:Relayout() end end)
 
 	sec = cdPages.alerts:Section("chat", "Chat notice", 32, "list")
