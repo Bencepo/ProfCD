@@ -4,10 +4,10 @@
 
 - German translation: on a German client the addon speaks German.
 - Item and recipe names are the game's own on every client language.
-- Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once.
 
 ## 2.0.1
 
+- Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once.
 - Shopping tab: the list is now a table like the cooldown list, per character, with the recipe, the mats to buy, their cost, what the result sells for and the profit.
 - Shopping list: the profit is shown in coin colours, with a small green arrow up for a profit and a red arrow down for a loss.
 
