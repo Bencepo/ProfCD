@@ -3,6 +3,7 @@
 local _, ns = ...
 ns.WhatsNew = {
 	{ 1, "German translation: on a German client the addon speaks German." },
+	{ 1, "Item and recipe names are the game's own on every client language." },
 	{ 1, "Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once." },
 	{ "h", "Version 2.0.1" },
 	{ 1, "Shopping tab: the list is now a table like the cooldown list, per character, with the recipe, the mats to buy, their cost, what the result sells for and the profit." },
@@ -28,4 +29,4 @@ ns.WhatsNew = {
 	{ 1, "Safer against values the game hides from addons." },
 	{ 1, "No more taint: the game's popups and Escape menu stay untouched (no more blocked actions)." },
 }
-ns.WhatsNewSum = "a8f9d0cf"
+ns.WhatsNewSum = "abf7e8ce"

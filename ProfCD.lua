@@ -37,38 +37,41 @@ local DEFAULTS = {
 -- result: { itemID, count } the craft makes (for the profit in the shopping list), likewise.
 -- A transmute makes one of the item whose icon it shows, unless made says otherwise.
 local function transmute(id, label, icon, reagents, made)
-	return { key = "tm" .. id, label = format(L["Transmute: %s"], label), short = label, icon = icon,
+	return { key = "tm" .. id, label = "Transmute: " .. label, short = label, icon = icon, transmute = id,
 		recipes = { { id = id, label = label, reagents = reagents, result = { icon, made or 1 } } } }
 end
 
 local TRACKED = {
-	transmute(17187, L["Arcanite"], 12360, { { 12359, 1 }, { 12363, 1 } }),
-	transmute(11480, L["Truesilver"], 6037, { { 3860, 1 } }),
-	transmute(11479, L["Gold"], 3577, { { 3575, 1 } }),
-	transmute(17559, L["Air to Fire"], 7078, { { 7082, 1 } }),
-	transmute(17560, L["Fire to Earth"], 7076, { { 7078, 1 } }),
-	transmute(17561, L["Earth to Water"], 7080, { { 7076, 1 } }),
-	transmute(17562, L["Water to Air"], 7082, { { 7080, 1 } }),
-	transmute(17563, L["Undeath to Water"], 7080, { { 12808, 1 } }),
-	transmute(17564, L["Water to Undeath"], 12808, { { 7080, 1 } }),
-	transmute(17565, L["Life to Earth"], 7076, { { 12803, 1 } }),
-	transmute(17566, L["Earth to Life"], 12803, { { 7076, 1 } }),
-	transmute(25146, L["Elemental Fire"], 7068, { { 7077, 1 } }, 3),
-	{ key = "mooncloth", label = L["Mooncloth"], icon = 14342, recipes = {
-		{ id = 18560, label = L["Mooncloth"], reagents = { { 14256, 2 } }, result = { 14342, 1 } },
+	transmute(17187, "Arcanite", 12360, { { 12359, 1 }, { 12363, 1 } }),
+	transmute(11480, "Truesilver", 6037, { { 3860, 1 } }),
+	transmute(11479, "Gold", 3577, { { 3575, 1 } }),
+	transmute(17559, "Air to Fire", 7078, { { 7082, 1 } }),
+	transmute(17560, "Fire to Earth", 7076, { { 7078, 1 } }),
+	transmute(17561, "Earth to Water", 7080, { { 7076, 1 } }),
+	transmute(17562, "Water to Air", 7082, { { 7080, 1 } }),
+	transmute(17563, "Undeath to Water", 7080, { { 12808, 1 } }),
+	transmute(17564, "Water to Undeath", 12808, { { 7080, 1 } }),
+	transmute(17565, "Life to Earth", 7076, { { 12803, 1 } }),
+	transmute(17566, "Earth to Life", 12803, { { 7076, 1 } }),
+	transmute(25146, "Elemental Fire", 7068, { { 7077, 1 } }, 3),
+	{ key = "mooncloth", label = "Mooncloth", icon = 14342, nameItem = 14342, recipes = {
+		{ id = 18560, label = "Mooncloth", nameItem = 14342, reagents = { { 14256, 2 } }, result = { 14342, 1 } },
 	} },
-	{ key = "saltshaker", label = L["Salt Shaker"], icon = 15846, item = 15846, spell = 19566, recipes = {
-		{ id = "salt", label = L["Refined Deeprock Salt"], reagents = { { 8150, 1 } }, result = { 15409, 1 } },
+	{ key = "saltshaker", label = "Salt Shaker", icon = 15846, nameItem = 15846, item = 15846, spell = 19566, recipes = {
+		{ id = "salt", label = "Refined Deeprock Salt", nameItem = 15409, reagents = { { 8150, 1 } }, result = { 15409, 1 } },
 	} },
 }
 
--- Names for items the client has not cached yet.
+-- The labels above and these names are English until the client has its own: items by id (asked from the
+-- game, loaded asynchronously), transmutes by their spell's name (refreshNames).
 local ITEM_NAMES = {
-	[12359] = L["Thorium Bar"], [12363] = L["Arcane Crystal"], [3860] = L["Mithril Bar"], [3575] = L["Iron Bar"],
-	[7082] = L["Essence of Air"], [7078] = L["Essence of Fire"], [7076] = L["Essence of Earth"],
-	[7080] = L["Essence of Water"], [12808] = L["Essence of Undeath"], [12803] = L["Living Essence"],
-	[7077] = L["Heart of Fire"], [14256] = L["Felcloth"], [8150] = L["Deeprock Salt"],
+	[12359] = "Thorium Bar", [12363] = "Arcane Crystal", [3860] = "Mithril Bar", [3575] = "Iron Bar",
+	[7082] = "Essence of Air", [7078] = "Essence of Fire", [7076] = "Essence of Earth",
+	[7080] = "Essence of Water", [12808] = "Essence of Undeath", [12803] = "Living Essence",
+	[7077] = "Heart of Fire", [14256] = "Felcloth", [8150] = "Deeprock Salt",
+	[14342] = "Mooncloth", [15846] = "Salt Shaker", [15409] = "Refined Deeprock Salt",
 }
+local ENGLISH = not GetLocale or GetLocale():find("^en") ~= nil
 
 local SPELL_RECIPE = {} -- [spellID] = recipe
 local VALID_KEY, VALID_RECIPE = {}, {} -- for data received from the linked account
@@ -94,13 +97,44 @@ local function itemCount(id, bank)
 	return fn and fn(id, bank) or 0
 end
 
-local function itemName(id)
+local nameWanted = {} -- item ids whose name is being loaded
+local function clientItemName(id)
 	local n = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
 	if not n then
 		local fn = legacyFn("GetItemInfo")
 		if fn then n = (fn(id)) end
 	end
-	return n or ITEM_NAMES[id] or format(L["item %d"], id)
+	if not n and nameWanted[id] == nil and C_Item and C_Item.RequestLoadItemDataByID then
+		nameWanted[id] = true
+		C_Item.RequestLoadItemDataByID(id)
+	end
+	return n
+end
+
+local function itemName(id)
+	return clientItemName(id) or ITEM_NAMES[id] or format(L["item %d"], id)
+end
+
+local alertChecks = {} -- the settings' "Alert for" switches, by TRACKED index
+
+-- Craft names in the client's language: items by id, transmutes by the spell's name ("Transmute: ..."),
+-- without its prefix for the short label. English clients keep the labels above.
+local function refreshNames()
+	for i, cd in ipairs(TRACKED) do
+		local r = cd.recipes[1]
+		if cd.transmute and not ENGLISH then
+			local n = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(cd.transmute)
+			if n and not issecret(n) and n ~= "" then
+				-- both colons: the ASCII one and the full width one of Asian clients
+				local short = n:gsub("^.-:%s*", ""):gsub("^.-\239\188\154%s*", "")
+				cd.label, cd.short, r.label = n, short, short
+			end
+		end
+		if cd.nameItem then cd.label = clientItemName(cd.nameItem) or cd.label end
+		if r.nameItem then r.label = clientItemName(r.nameItem) or r.label end
+		local check = alertChecks[i]
+		if check and check.label then check.label:SetText(cd.short or cd.label) end
+	end
 end
 
 local function itemIcon(id)
@@ -879,6 +913,20 @@ local function getRow(i)
 	return r
 end
 
+-- Names from the game can be longer than the English ones: a smaller font until the name ends before
+-- the time.
+local function fitName(r)
+	local room = 284 - 22 - (tonumber(r.time:GetStringWidth()) or 0) - 6
+	if (tonumber(r.label:GetStringWidth()) or 0) <= room then return end
+	local file, size, flags = r.label:GetFont()
+	if not (file and size) then return end
+	r.shrunk = true
+	while size > 8 and (tonumber(r.label:GetStringWidth()) or 0) > room do
+		size = size - 1
+		r.label:SetFont(file, size, flags or "")
+	end
+end
+
 local function placeRow(i, y, kind, icon, label, timeTxt, status, other)
 	local parent = scrollChild
 	local r = getRow(i)
@@ -906,10 +954,15 @@ local function placeRow(i, y, kind, icon, label, timeTxt, status, other)
 		r.label:SetFontObject(kind == "char" and "GameFontNormal" or "GameFontHighlight")
 		r.kind = kind
 	end
+	if r.shrunk then
+		r.label:SetFontObject(kind == "char" and "GameFontNormal" or "GameFontHighlight")
+		r.shrunk = nil
+	end
 	r.label:SetText(label)
 	r.label:Show()
 	r.time:SetText(timeTxt or "")
 	r.time:Show()
+	if kind == "cd" then fitName(r) end
 	r.status:SetText(status or "")
 	r.status:Show()
 	r.forget.c = other
@@ -1414,7 +1467,7 @@ local function buildWindow()
 	sec:Text(16, -62, L["Alert for:"], 200)
 	for i, cd in ipairs(TRACKED) do
 		local col, row = (i - 1) % 3, floor((i - 1) / 3)
-		sec:Check(16 + col * 184, -82 - row * 22, cd.short or cd.label, nil,
+		alertChecks[i] = sec:Check(16 + col * 184, -82 - row * 22, cd.short or cd.label, nil,
 			function() return not db.alertOff[cd.key] end, function(v)
 				db.alertOff[cd.key] = (not v) or nil
 				if v then collectAlerts(false, true) end
@@ -1535,6 +1588,13 @@ events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function(self, event, arg1, ...)
 	if event == "CHAT_MSG_ADDON" then
 		onAddonMessage(arg1, ...)
+	elseif event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
+		-- only for a name asked for: redraw once it is there
+		if nameWanted[arg1] and clientItemName(arg1) then
+			nameWanted[arg1] = false
+			refreshNames()
+			drawWindow()
+		end
 	elseif event == "ADDON_LOADED" then
 		if arg1 ~= ADDON then return end
 		self:UnregisterEvent("ADDON_LOADED")
@@ -1589,6 +1649,10 @@ events:SetScript("OnEvent", function(self, event, arg1, ...)
 		me.linked = nil
 		db.peers[name] = nil -- a character of this account is never a peer
 		initLink()
+		pcall(self.RegisterEvent, self, "GET_ITEM_INFO_RECEIVED")
+		pcall(self.RegisterEvent, self, "ITEM_DATA_LOAD_RESULT")
+		refreshNames()
+		for id in pairs(ITEM_NAMES) do clientItemName(id) end -- ask for them now, before the window shows
 		LibStub("BencepoUI-1.0"):ToastAnchor({ addon = ADDON, db = db, key = "toastPos", theme = theme() })
 		registerMinimap()
 		if not db.showMinimap then ensureMacro(false) end

@@ -5,37 +5,7 @@ local _, ns = ...
 if not ns or type(ns.L) ~= "table" or GetLocale() ~= "deDE" then return end
 
 local de = {
-	-- crafts
-	["Transmute: %s"] = "Transmutieren: %s",
-	["Arcanite"] = "Arkanit",
-	["Truesilver"] = "Echtsilber",
-	["Gold"] = "Gold",
-	["Air to Fire"] = "Luft zu Feuer",
-	["Fire to Earth"] = "Feuer zu Erde",
-	["Earth to Water"] = "Erde zu Wasser",
-	["Water to Air"] = "Wasser zu Luft",
-	["Undeath to Water"] = "Untod zu Wasser",
-	["Water to Undeath"] = "Wasser zu Untod",
-	["Life to Earth"] = "Leben zu Erde",
-	["Earth to Life"] = "Erde zu Leben",
-	["Elemental Fire"] = "Elementarfeuer",
-	["Mooncloth"] = "Mondstoff",
-	["Salt Shaker"] = "Salzstreuer",
-	["Refined Deeprock Salt"] = "Verfeinertes Tiefsteinsalz",
-	-- item names until the client has them
-	["Thorium Bar"] = "Thoriumbarren",
-	["Arcane Crystal"] = "Arkankristall",
-	["Mithril Bar"] = "Mithrilbarren",
-	["Iron Bar"] = "Eisenbarren",
-	["Essence of Air"] = "Essenz der Luft",
-	["Essence of Fire"] = "Essenz des Feuers",
-	["Essence of Earth"] = "Essenz der Erde",
-	["Essence of Water"] = "Essenz des Wassers",
-	["Essence of Undeath"] = "Essenz des Untodes",
-	["Living Essence"] = "Lebende Essenz",
-	["Heart of Fire"] = "Herz des Feuers",
-	["Felcloth"] = "Teufelsstoff",
-	["Deeprock Salt"] = "Tiefsteinsalz",
+	-- item and spell names come from the game
 	["item %d"] = "Gegenstand %d",
 	-- times and mats
 	["|cff60ff60Ready|r"] = "|cff60ff60Bereit|r",
