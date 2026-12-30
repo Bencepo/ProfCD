@@ -13,6 +13,10 @@ ProfCD: profession cooldown tracker for WoW Forever (Lua 5.1, modern C_Spell/C_I
 - Transmutes do NOT share a cooldown in Forever: Gold and Truesilver have 1 hour each, Arcanite its own. Every recipe is its own entry in `TRACKED` (helper `transmute()`).
 - Cooldown durations are never hardcoded: they come from `C_Spell.GetSpellCooldown` / `C_Container.GetItemCooldown`. Durations under 60 s are treated as the GCD and ignored.
 
+## Game versions (#6)
+
+Forever 16001 and Classic Era 11509: the same recipes and items, cooldowns always read from the game (in Era the transmutes share one, so they all show the same time). TBC and later have other cooldown crafts; add their recipe IDs to `TRACKED` first. Not tested in game on Era yet.
+
 ## Rules
 
 - Data: `ProfCDDB.chars["Name-Realm"]` = { name, realm, class, cds = { key = readyAt (epoch, 0 = ready) }, known = { recipeId = true }, mats = { itemID = { bags, bags+bank } }, seen, alerted = { key = readyAt already handled by the ready alert } }. Alts are shown as of `seen`. Account-wide: `alert`, `alertSound` (BencepoUI sound pick), `alertOff = { key = true }`, `toastPos` (UI:ToastAnchor).

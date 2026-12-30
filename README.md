@@ -22,6 +22,10 @@
 - Second account: target a character of it, click "Link other account" in the window and accept the question on the other account. Done once, it works for every character of both accounts.
 - The x on a character's line removes it (deleted or renamed characters). `/pcd minimap` toggles the button.
 
+## Game versions
+
+WoW Forever and Classic Era.
+
 ## Good to know
 
 - Log in once with each crafter so ProfCD knows its cooldowns.

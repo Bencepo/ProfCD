@@ -1,4 +1,4 @@
-## Interface: 16001
+## Interface: 16001, 11509
 ## Title: ProfCD
 ## Notes: Profession cooldowns at a glance: hover the minimap button for the timers of all your characters, click it to see which crafts you have the mats for.
 ## Notes-deDE: Berufs-Abklingzeiten auf einen Blick: Maus über den Minikarten-Button zeigt die Timer aller Charaktere, ein Klick zeigt, wofür du Material hast.
