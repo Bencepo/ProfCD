@@ -28,6 +28,7 @@ WoW Forever and Classic Era.
 
 ## Good to know
 
+- English and German (Deutsch), following your game client's language.
 - Log in once with each crafter so ProfCD knows its cooldowns.
 - Linked accounts exchange data while both are online, on the same realm and faction. Characters of the other account show as of the last time both were played together.
 - Cooldown durations come from the game, so changes in Forever are picked up without an update.
