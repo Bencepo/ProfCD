@@ -5,6 +5,7 @@
 - German translation: on a German client the addon speaks German.
 - Item and recipe names are the game's own on every client language.
 - New: ProfCD also runs on Classic Era.
+- Settings: the small page switch is easier to read, with larger and brighter text.
 
 ## 2.0.1
 
