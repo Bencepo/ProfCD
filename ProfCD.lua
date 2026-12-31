@@ -927,6 +927,23 @@ local function fitName(r)
 	end
 end
 
+-- Two missing materials with long names do not fit the status either: smaller, down to 8.
+local function fitStatus(r)
+	if r.statusShrunk then
+		r.status:SetFontObject("GameFontHighlightSmall")
+		r.statusShrunk = nil
+	end
+	local function wide() return (tonumber(r.status.GetUnboundedStringWidth and r.status:GetUnboundedStringWidth() or r.status:GetStringWidth()) or 0) > 226 end
+	if not wide() then return end
+	local file, size, flags = r.status:GetFont()
+	if not (file and size) then return end
+	r.statusShrunk = true
+	while size > 8 and wide() do
+		size = size - 1
+		r.status:SetFont(file, size, flags or "")
+	end
+end
+
 local function placeRow(i, y, kind, icon, label, timeTxt, status, other)
 	local parent = scrollChild
 	local r = getRow(i)
@@ -964,6 +981,7 @@ local function placeRow(i, y, kind, icon, label, timeTxt, status, other)
 	r.time:Show()
 	if kind == "cd" then fitName(r) end
 	r.status:SetText(status or "")
+	fitStatus(r)
 	r.status:Show()
 	r.forget.c = other
 	r.forget:SetShown(other ~= nil)
