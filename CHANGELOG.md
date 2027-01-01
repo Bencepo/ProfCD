@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.1.0
 
 - German translation: on a German client the addon speaks German.
 - Item and recipe names are the game's own on every client language.
