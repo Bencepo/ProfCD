@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Shopping tab: the profit column is gone, so the list is about what to buy. VendorFloor shows the profit of every recipe under Buy > Crafting.
 - Settings: the tooltips of window opacity and background colour say what they change here.
 
 ## 2.1.0

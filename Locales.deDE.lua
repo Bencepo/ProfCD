@@ -62,11 +62,10 @@ local de = {
 	["TO BUY"] = "EINKAUFEN",
 	["BUY COST"] = "KOSTEN",
 	["SELLS FOR"] = "ERLÖS",
-	["PROFIT"] = "GEWINN",
 	["no price"] = "kein Preis",
 	["+ no price"] = "+ ohne Preis",
 	["Nothing to buy: every known craft has its mats in the bags or the bank."] = "Nichts zu kaufen: Für jedes bekannte Rezept liegt das Material in den Taschen oder auf der Bank.",
-	["Mats for one craft each. Profit: sale after the 5% cut minus all mats."] = "Material für je eine Herstellung. Gewinn: Erlös nach 5% AH-Gebühr minus alles Material.",
+	["Mats for one craft each."] = "Material für je eine Herstellung.",
 	["Total to buy"] = "Einkauf gesamt",
 	["%d without a price"] = "%d ohne Preis",
 	-- alerts
