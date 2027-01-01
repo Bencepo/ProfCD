@@ -2,10 +2,12 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Settings: the tooltips of window opacity and background colour say what they change here." },
+	{ "h", "Version 2.1.0" },
 	{ 1, "German translation: on a German client the addon speaks German." },
 	{ 1, "Item and recipe names are the game's own on every client language." },
 	{ 1, "New: ProfCD also runs on Classic Era." },
 	{ 1, "Settings: the small page switch is easier to read, with larger and brighter text." },
 	{ 1, "Cooldown list: two missing materials with long names are no longer cut off." },
 }
-ns.WhatsNewSum = "de3c75ea"
+ns.WhatsNewSum = "a5fe98de"

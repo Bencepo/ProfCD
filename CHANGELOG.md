@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Settings: the tooltips of window opacity and background colour say what they change here.
+
 ## 2.1.0
 
 - German translation: on a German client the addon speaks German.
