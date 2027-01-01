@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.0
+
+- German translation: on a German client the addon speaks German.
+- Item and recipe names are the game's own on every client language.
+- New: ProfCD also runs on Classic Era.
+- Settings: the small page switch is easier to read, with larger and brighter text.
+- Cooldown list: two missing materials with long names are no longer cut off.
+
 ## 2.0.1
 
 - Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once.

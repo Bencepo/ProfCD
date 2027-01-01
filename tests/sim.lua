@@ -184,9 +184,13 @@ local function newClient(name, guid, spells)
 		return q
 	end
 	env.GetMacroIndexByName = function() return 1 end
-	local chunk = assert(loadfile(SRC))
-	setfenv(chunk, env)
-	chunk("ProfCD")
+	-- Locales.lua first, with the addon's table, as the .toc loads it
+	local ns = {}
+	for _, file in ipairs({ (SRC:gsub("ProfCD%.lua$", "Locales.lua")), SRC }) do
+		local chunk = assert(loadfile(file))
+		setfenv(chunk, env)
+		chunk("ProfCD", ns)
+	end
 	local evFrame = frames[#frames] -- the events frame is created last
 	c.fire = function(ev, ...) evFrame._script_OnEvent(evFrame, ev, ...) end
 	c.login = function(db)
@@ -516,4 +520,23 @@ check(#main.toasts == 1 and main.toasts[1].key == "away" and toastHas(main, 1, "
 check(dbR.chars["Player-5000-0000FFF1"].cds.tm11480 == 0, "and then shown as ready")
 main.logout()
 
+-- A German client: the game's names by id, English until an item is loaded
+do
+	local loaded = {}
+	local ger = { [14342] = "Mondstoff", [15409] = "Verfeinertes Tiefsteinsalz", [15846] = "Salzstreuer" }
+	rawset(_G, "GetLocale", function() return "de" .. "DE" end)
+	local db = {}
+	local d = newClient("Gerti", "Player-5000-0000DDDD", { [11480] = 1000 + clock + 100 })
+	d.env.C_Item.GetItemNameByID = function(id) return loaded[id] and ger[id] end
+	d.env.C_Item.RequestLoadItemDataByID = function() end
+	d.env.C_Spell.GetSpellName = function(id) if id == 11480 then return "Transmutieren: Mithril in Echtsilber" end end
+	d.login(db); advance(10)
+	advance(200)
+	check(toastHas(d, 1, "Transmutieren: Mithril in Echtsilber"), "transmute named by its spell")
+	loaded[14342] = true
+	d.fire("GET_ITEM_INFO_RECEIVED", 14342, true)
+	d.env.SlashCmdList.PROFCD("")
+	d.logout()
+	rawset(_G, "GetLocale", nil)
+end
 print("all passed")
