@@ -34,7 +34,7 @@ local DEFAULTS = {
 -- Truesilver 1 hour, Arcanite its own), so each recipe is an entry of its own.
 -- icon: item id whose icon is shown. item: cooldown of an item instead of a spell.
 -- reagents: { itemID, count } pairs, overwritten by what the profession window says.
--- result: { itemID, count } the craft makes (for the profit in the shopping list), likewise.
+-- result: { itemID, count } the craft makes (its price in the shopping list), likewise.
 -- A transmute makes one of the item whose icon it shows, unless made says otherwise.
 local function transmute(id, label, icon, reagents, made)
 	return { key = "tm" .. id, label = "Transmute: " .. label, short = label, icon = icon, transmute = id,
@@ -528,7 +528,7 @@ local function learnReagents()
 				if item and need and need > 0 then list[#list + 1] = { item, need } end
 			end
 			if #list > 0 then db.reagents[id] = list end
-			-- what it makes (for the profit in the shopping list)
+			-- what it makes (its price in the shopping list)
 			local il = GetTradeSkillItemLink and GetTradeSkillItemLink(i)
 			local item = il and tonumber(il:match("item:(%d+)"))
 			local made = GetTradeSkillNumMade and GetTradeSkillNumMade(i)
@@ -993,7 +993,6 @@ end
 -- usual price of its scans, else the lowest of the last one), else its saved usual price (median
 -- of its daily prices, VendorFloorDB, older versions), else Auctionator's latest price. All are
 -- optional; any other data layout gives no price.
-local AH_CUT = 0.95 -- the auction house keeps 5% of a sale
 local priceBuf = {}
 
 local function vendorFloorPrice(id)
@@ -1040,23 +1039,14 @@ local function priceOf(id) return vfApiPrice(id) or vendorFloorPrice(id) or auct
 
 local MUTED = "|cff8d97a5"
 
--- The mark next to a profit: a small green arrow up, or a red one down for a loss (the amount
--- itself is shown without a sign). Each with its leading space.
-local ARROW = "|TInterface\\AddOns\\ProfCD\\Libs\\BencepoUI\\art\\chevron_down:12:12:0:0:32:32:0:32:%d:%d:%d:%d:%d|t"
-local GAIN = " " .. ARROW:format(32, 0, 108, 197, 140) -- the texture points down: flipped
-local LOSS = " " .. ARROW:format(0, 32, 230, 92, 80)
-
--- One recipe of one character: the mats to buy, their cost, how many lack a price, what the
--- result sells for and the profit of a craft (both nil when a price is missing).
+-- One recipe of one character: the mats to buy, their cost, how many lack a price and what
+-- the result sells for (nil without a price). The profit is VendorFloor's (Buy > Crafting).
 local function shoppingFor(c, r)
 	local mats, cost, unpriced = {}, 0, 0
-	---@type number|nil
-	local matCost = 0 -- all mats of one craft; nil once a price is missing
 	for _, rg in ipairs(reagentsOf(r)) do
 		local id, need = rg[1], rg[2]
 		local m = c.mats[id]
 		local p, short = priceOf(id), need - (m and m[2] or 0)
-		matCost = matCost and p and matCost + p * need
 		if short > 0 then
 			mats[#mats + 1] = { id = id, count = short, cost = p and p * short }
 			if p then cost = cost + p * short else unpriced = unpriced + 1 end
@@ -1065,8 +1055,7 @@ local function shoppingFor(c, r)
 	local res = resultOf(r)
 	local rp = res and priceOf(res[1])
 	local sells = rp and floor(rp * res[2] + 0.5)
-	local profit = rp and matCost and floor(rp * res[2] * AH_CUT - matCost + 0.5)
-	return mats, cost, unpriced, sells, profit
+	return mats, cost, unpriced, sells
 end
 
 -- What to buy for one craft of each known recipe whose mats are missing (bags + bank), per
@@ -1078,7 +1067,7 @@ local function shoppingData()
 		for _, cd in ipairs(TRACKED) do
 			for _, r in ipairs(cd.recipes) do
 				if not c.linked and c.known[r.id] then
-					local mats, cost, nop, sells, profit = shoppingFor(c, r)
+					local mats, cost, nop, sells = shoppingFor(c, r)
 					if #mats > 0 then
 						if not group then
 							group = { name = nameOf(c) }
@@ -1086,7 +1075,7 @@ local function shoppingData()
 						end
 						total, unpriced = total + cost, unpriced + nop
 						group[#group + 1] = { icon = cd.icon, label = r.label, mats = mats, cost = cost,
-							unpriced = nop, sells = sells, profit = profit }
+							unpriced = nop, sells = sells }
 					end
 				end
 			end
@@ -1096,10 +1085,10 @@ local function shoppingData()
 end
 
 -- The table of the Shopping tab (Ben, Dec 26: a table like the Cooldowns list): recipe, mats to
--- buy, their cost, what the result sells for and the profit, grouped by character. A number
+-- buy, their cost and what the result sells for, grouped by character. A number
 -- column is as wide as its widest text and the recipe name wraps, so nothing is ever cut.
-local SHOP_HEADS = { L["RECIPE"], L["TO BUY"], L["BUY COST"], L["SELLS FOR"], L["PROFIT"] }
-local SHOP_MIN = { 0, 80, 80, 80, 90 }
+local SHOP_HEADS = { L["RECIPE"], L["TO BUY"], L["BUY COST"], L["SELLS FOR"] }
+local SHOP_MIN = { 0, 80, 80, 80 }
 local SHOP_PAD, SHOP_GAP, SHOP_SLOT = 10, 8, 22
 local SHOP_STEP = SHOP_SLOT + SHOP_GAP
 local NONE = {}
@@ -1156,7 +1145,7 @@ local function buildShopView(sec, UI)
 	v.total:SetPoint("CENTER")
 	v.foot = textOn(sec, "GameFontHighlightSmall", T.muted)
 	v.foot:SetPoint("TOP", box, "BOTTOM", 0, -8)
-	v.foot:SetText(L["Mats for one craft each. Profit: sale after the 5% cut minus all mats."])
+	v.foot:SetText(L["Mats for one craft each."])
 	return v
 end
 
@@ -1207,8 +1196,7 @@ local function shopRow(v, n)
 	row.name:SetWordWrap(true)
 	row.cost = textOn(f, "GameFontHighlight", win.T.text)
 	row.sells = textOn(f, "GameFontHighlight", win.T.text)
-	row.profit = textOn(f, "GameFontNormal", win.T.text)
-	row.nums = { row.cost, row.sells, row.profit }
+	row.nums = { row.cost, row.sells }
 	v.rows[n] = row
 	return row
 end
@@ -1222,7 +1210,7 @@ local function fillShopView(v, UI, groups, total, unpriced)
 	-- texts first: the columns are measured from them
 	local col = { unpack(SHOP_MIN) }
 	local function fit(i, fs) col[i] = max(col[i], floor((tonumber(fs:GetStringWidth()) or 0) + 6.5)) end
-	for i = 2, 5 do fit(i, v.heads[i]) end
+	for i = 2, 4 do fit(i, v.heads[i]) end
 	local n = 0
 	for _, group in ipairs(groups) do
 		n = n + 1
@@ -1243,20 +1231,13 @@ local function fillShopView(v, UI, groups, total, unpriced)
 				row.cost:SetText(NO_PRICE)
 			end
 			row.sells:SetText(e.sells and coins(e.sells) or NO_PRICE)
-			local p = e.profit
-			if p then
-				local mark = p < 0 and LOSS or p > 0 and GAIN or ""
-				row.profit:SetText(coins(p < 0 and -p or p) .. mark)
-			else
-				row.profit:SetText(NO_PRICE)
-			end
 			col[2] = max(col[2], #e.mats * SHOP_STEP)
-			fit(3, row.cost); fit(4, row.sells); fit(5, row.profit)
+			fit(3, row.cost); fit(4, row.sells)
 		end
 	end
 	-- centre of each number column, from the right edge
 	local cx, right = {}, SHOP_PAD
-	for i = 5, 2, -1 do
+	for i = 4, 2, -1 do
 		cx[i] = right + col[i] / 2
 		right = right + col[i] + SHOP_GAP
 	end

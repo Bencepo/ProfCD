@@ -2,6 +2,7 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Shopping tab: the profit column is gone, so the list is about what to buy. VendorFloor shows the profit of every recipe under Buy > Crafting." },
 	{ 1, "Settings: the tooltips of window opacity and background colour say what they change here." },
 	{ "h", "Version 2.1.0" },
 	{ 1, "German translation: on a German client the addon speaks German." },
@@ -10,4 +11,4 @@ ns.WhatsNew = {
 	{ 1, "Settings: the small page switch is easier to read, with larger and brighter text." },
 	{ 1, "Cooldown list: two missing materials with long names are no longer cut off." },
 }
-ns.WhatsNewSum = "a5fe98de"
+ns.WhatsNewSum = "169ecbe6"

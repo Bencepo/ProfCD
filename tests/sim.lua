@@ -386,7 +386,7 @@ local function shown(sec)
 	return table.concat(out, ";")
 end
 
--- Shopping list: missing mats for one craft, prices from VendorFloor, else Auctionator, profit after the cut
+-- Shopping list: missing mats for one craft, prices from VendorFloor, else Auctionator
 local shopper = newClient("Shopper", "Player-5000-0000EEEE", { [17187] = 0, [18560] = 0 })
 shopper.counts = { [12363] = 0, [14256] = 1 } -- no Arcane Crystal, one of two Felcloth
 shopper.env.VendorFloorDB = { prices = {
@@ -406,9 +406,9 @@ check(shop and shown(shop) == "", "the shopping list stays empty while its secti
 shop.open, shopper.winShown = true, true
 shopper.refresh()
 local txt = shown(shop)
--- a row reads: name, cost, sells, profit
-check(txt:find("Arcanite;1100c;50000c;46100c |T", 1, true) ~= nil, "cost at VendorFloor's median, sale and profit after the 5% cut from Auctionator")
-check(txt:find("Mooncloth;|cff8d97a5no price|r;|cff8d97a5no price|r;|cff8d97a5no price|r", 1, true) ~= nil, "a failing price source shows no price, and no profit")
+-- a row reads: name, cost, sells
+check(txt:find("Arcanite;1100c;50000c", 1, true) ~= nil and not txt:find("46100", 1, true), "cost at VendorFloor's median, sale from Auctionator, no profit (VendorFloor shows it)")
+check(txt:find("Mooncloth;|cff8d97a5no price|r;|cff8d97a5no price|r", 1, true) ~= nil, "a failing price source shows no price")
 check(txt:find("Total to buy|r  1100c  |cff8d97a51 without a price|r", 1, true) ~= nil, "total and the count without a price")
 check(shop.h == 193, "the section grows with its rows (" .. tostring(shop.h) .. ")")
 shopper.counts = { [12363] = 2, [14256] = 4 }
